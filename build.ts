@@ -24,6 +24,7 @@ if (import.meta.main) {
     cp("public", "dist", { recursive: true }),
     cp("manifest.json", "dist/manifest.json"),
     cp("node_modules/@tsrs/wasm/tsrs.wasm", "dist/tsrs.wasm"),
+    cp("node_modules/@dprint/oxc/plugin.wasm", "dist/oxfmt.wasm"),
     writeFile("dist/gas-types.json", JSON.stringify(await gasTypes())),
   ])
 }

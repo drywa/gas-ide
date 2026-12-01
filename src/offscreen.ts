@@ -22,7 +22,7 @@ const spawn = <In, Out>(url: string, onCrash: (error: string) => Out) => {
 }
 
 const check = spawn<GasFile[], Outcome<CheckResult>>("check.worker.js", error => ({ ok: false, error }))
-const format = spawn<GasFile, Outcome<FormatResult>[]>("format.worker.js", error => [{ ok: false, error }])
+const format = spawn<GasFile, Outcome<FormatResult>>("format.worker.js", error => ({ ok: false, error }))
 
 const analyze = async (snapshot: Snapshot): Promise<Report> => {
   const target = formatTarget(snapshot)

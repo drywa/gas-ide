@@ -39,10 +39,12 @@ test("active comes from the editor, else the sidebar selection; a mismatch is wa
   assert.match(mismatch.warnings[0] ?? "", /sidebar selects/)
 })
 
-test("formats the active script, and skips (no fallback) when the active file is HTML or missing", () => {
+test("formats the active file (script or HTML), and skips (no fallback) when it's unsupported or missing", () => {
   assert.equal(formatTarget(buildSnapshot(models, sidebar("file_1"), models[0]?.uri)).file?.name, "Code.gs")
-  assert.deepEqual(formatTarget(buildSnapshot(models, sidebar("file_2"), models[1]?.uri)), {
-    skipped: "active file index.html is html; only scripts are formatted",
+  assert.equal(formatTarget(buildSnapshot(models, sidebar("file_2"), models[1]?.uri)).file?.name, "index.html")
+  const notes = model("file_3", "txt", "plaintext")
+  assert.deepEqual(formatTarget(buildSnapshot([notes], [], notes.uri)), {
+    skipped: "active file file_3.txt is plaintext, which isn't formatted",
   })
   assert.deepEqual(formatTarget(buildSnapshot(models, [])), { skipped: "no active file in the editor" })
 })

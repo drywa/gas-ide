@@ -9,10 +9,11 @@
     "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
+    "@dprint/formatter": "0.6.0",
+    "@dprint/oxc": "0.52.1",
     "@tsrs/wasm": "7.1.0-beta.tsrs6",
     "@types/google-apps-script": "2.0.18",
-    "diff": "9.0.0",
-    "prettier": "3.10.1"
+    "diff": "9.0.0"
   },
   "devDependencies": {
     "@types/chrome": "0.3.9",

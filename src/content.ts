@@ -43,14 +43,12 @@ const log = (snapshot: Snapshot, report: Report, roundTripMs: number) => {
       console.error(`${tag} tsrs failed`, check.error)
     }
     if ("skipped" in format) console.log(`${tag} format skipped: ${format.skipped}`)
-    else for (const f of format) {
-      if (!f.ok) {
-        console.error(`${tag} format failed`, f.error)
-        continue
-      }
-      console.log(`${tag} ${f.value.name} ${f.value.ms} ms, ${f.value.changed ? "changed" : "unchanged"}\n${f.value.patch}`)
-      console.groupCollapsed(`${tag} ${f.value.name} output`)
-      console.log(f.value.output)
+    else if (!format.ok) console.error(`${tag} oxfmt failed`, format.error)
+    else {
+      const { ms, loadMs, changed, patch, output } = format.value
+      console.log(`${tag} oxfmt ${ms} ms${loadMs >= 1 ? ` (+${loadMs} ms load)` : ""}, ${changed ? "changed" : "unchanged"}\n${patch}`)
+      console.groupCollapsed(`${tag} oxfmt output`)
+      console.log(output)
       console.groupEnd()
     }
   }

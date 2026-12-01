@@ -1,12 +1,6 @@
 import { tsc } from "@tsrs/wasm"
 import { args, projectFiles } from "./check.ts"
-import { errorText, round, type CheckResult, type Envelope, type GasFile, type Outcome } from "./shared.ts"
-
-const timed = async <T>(fn: () => Promise<T>) => {
-  const start = performance.now()
-  const value = await fn()
-  return [value, round(performance.now() - start)] as const
-}
+import { errorText, round, timed, type CheckResult, type Envelope, type GasFile, type Outcome } from "./shared.ts"
 
 // Fetch and compile separately (instead of tsc's own loadModule) so cold-start time can be split and reported.
 const loadWasm = async () => {

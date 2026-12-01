@@ -28,10 +28,13 @@ export const buildSnapshot = (models: ModelInfo[], sidebar: SidebarEntry[], edit
 
 export const isScript = ({ language }: GasFile) => language !== "html" && language !== "json"
 
-/** The file to format is the one open in the editor; there's no stand-in, so a non-script active file is skipped. */
+/** Monaco language id -> the extension oxfmt picks its parser by. */
+export const formatExtensions: Record<string, string> = { javascript: "js", html: "html", json: "json" }
+
+/** The file to format is the one open in the editor; there's no stand-in, so an unsupported active file is skipped. */
 export const formatTarget = ({ files, active }: Snapshot) => {
   const file = files.find(f => f.uri === active)
   if (!file) return { skipped: "no active file in the editor" }
-  if (!isScript(file)) return { skipped: `active file ${file.name} is ${file.language}; only scripts are formatted` }
+  if (!formatExtensions[file.language]) return { skipped: `active file ${file.name} is ${file.language}, which isn't formatted` }
   return { file }
 }

@@ -22,10 +22,11 @@ export type CheckResult = {
   ms: { fetchWasm?: number; compileWasm?: number; fetchTypes?: number; check: number }
 }
 
-export type FormatResult = { name: string; ms: number; changed: boolean; patch: string; output: string }
+/** `loadMs` is the time to get the formatter ready (wasm fetch + compile + instantiate on first use, ~0 after). */
+export type FormatResult = { ms: number; loadMs: number; changed: boolean; patch: string; output: string }
 
 export type Report =
-  | { check: Outcome<CheckResult>; format: Outcome<FormatResult>[] | { skipped: string } }
+  | { check: Outcome<CheckResult>; format: Outcome<FormatResult> | { skipped: string } }
   | { error: string }
 
 /** A worker request/response envelope. */
@@ -33,3 +34,9 @@ export type Envelope<T> = { id: number; payload: T }
 
 export const errorText = (e: unknown) => (e instanceof Error ? (e.stack ?? e.message) : String(e))
 export const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits
+
+export const timed = async <T>(fn: () => T | Promise<T>) => {
+  const start = performance.now()
+  const value = await fn()
+  return [value, round(performance.now() - start)] as const
+}
