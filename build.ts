@@ -2,16 +2,21 @@ import { build, type BuildOptions } from "esbuild"
 import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-const TYPES = "node_modules/@types/google-apps-script"
+const TYPES = ["google-apps-script", "google.script.client-side"].map(name => `node_modules/@types/${name}`)
 
-/** @types/google-apps-script as an in-memory file map, keyed by the path tsrs resolves `types: ["google-apps-script"]` to. */
-export const gasTypes = async () => {
-  const dir = join(import.meta.dirname, TYPES)
-  const names = (await readdir(dir, { recursive: true })).filter(f => f.endsWith(".d.ts") || f === "package.json")
-  return Object.fromEntries(
-    await Promise.all(names.map(async f => [`/${TYPES}/${f}`, await readFile(join(dir, f), "utf8")] as const)),
+/** The @types packages as an in-memory file map, keyed by the path tsrs resolves each tsconfig's `types` to. */
+export const gasTypes = async () =>
+  Object.fromEntries(
+    (
+      await Promise.all(
+        TYPES.map(async types => {
+          const dir = join(import.meta.dirname, types)
+          const names = (await readdir(dir, { recursive: true })).filter(f => f.endsWith(".d.ts") || f === "package.json")
+          return Promise.all(names.map(async f => [`/${types}/${f}`, await readFile(join(dir, f), "utf8")] as const))
+        }),
+      )
+    ).flat(),
   )
-}
 
 if (import.meta.main) {
   await rm("dist", { recursive: true, force: true })

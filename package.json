@@ -13,6 +13,7 @@
     "@dprint/oxc": "0.52.1",
     "@tsrs/wasm": "7.1.0-beta.tsrs6",
     "@types/google-apps-script": "2.0.18",
+    "@types/google.script.client-side": "0.1.5",
     "diff": "9.0.0"
   },
   "devDependencies": {

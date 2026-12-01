@@ -1,14 +1,12 @@
 import { createFromWasmModule } from "@dprint/formatter"
 import { createPatch } from "diff"
-import { errorText, timed, type FormatResult, type GasFile, type Outcome } from "./shared.ts"
+import { SCRIPTLET, errorText, timed, type FormatResult, type GasFile, type Outcome } from "./shared.ts"
 import { formatExtensions } from "./snapshot.ts"
 
 export type Format = (text: string, language: string) => string
 
-// Like Apps Script, a scriptlet ends at the first `?>` (a lazy `[\s\S]*?` could stretch to a later one to reach `$`).
-const scriptlet = String.raw`<\?(?:[^?]|\?(?!>))*\?>`
-const SCRIPTLETS = new RegExp(scriptlet, "g")
-const MASKABLE = new RegExp(String.raw`^([ \t]*)(${scriptlet})([ \t]*)$|${scriptlet}`, "gm")
+const SCRIPTLETS = new RegExp(SCRIPTLET, "g")
+const MASKABLE = new RegExp(String.raw`^([ \t]*)(${SCRIPTLET})([ \t]*)$|${SCRIPTLET}`, "gm")
 
 /**
  * HTML parsers end `<?` at the first `>`, so `<? items.forEach(i => { ?>` would be split and reflowed. Scriptlets are

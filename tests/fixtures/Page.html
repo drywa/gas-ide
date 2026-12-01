@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <script src="https://cdn.example.com/lib.js"></script>
+    <script type="text/template" id="row"><li>{{ name }}</li></script>
+    <?!= include('Stylesheet'); ?>
+  </head>
+  <body>
+    <ul id="list"></ul>
+    <!-- <script>commentedOut(</script> -->
+    <script>
+      const items = <?!= JSON.stringify(items) ?>;
+      const user = "<?= user ?>";
+      <? if (debug) { ?>
+      console.log(items.length)
+      <? } ?>
+      document.getElementById("list").innerHTML = items.map(i => `<li>${i}</li>`).join("")
+      google.script.run.withSuccessHandler(() => (document.title = "saved")).saveUser(user)
+    </script>
+    <script>
+      SpreadsheetApp.getActive()
+    </script>
+  </body>
+</html>

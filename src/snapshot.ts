@@ -26,8 +26,6 @@ export const buildSnapshot = (models: ModelInfo[], sidebar: SidebarEntry[], edit
   return { files, active: editorUri ?? selected, warnings }
 }
 
-export const isScript = ({ language }: GasFile) => language !== "html" && language !== "json"
-
 /** Monaco language id -> the extension oxfmt picks its parser by. */
 export const formatExtensions: Record<string, string> = { javascript: "js", html: "html", json: "json" }
 

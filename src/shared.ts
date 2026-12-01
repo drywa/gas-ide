@@ -8,18 +8,27 @@ export const SNAPSHOT_EVENT = "gas-tool:snapshot"
 export type GasFile = { id: string; name: string; uri: string; language: string; text: string }
 export type Snapshot = { files: GasFile[]; active?: string; warnings: string[] }
 
+/** An HtmlService scriptlet (`<? ?>`, `<?= ?>`, `<?!= ?>`). Like Apps Script, it ends at the first `?>` (a lazy
+ * `[\s\S]*?` could stretch past it to satisfy whatever follows in a larger pattern). */
+export const SCRIPTLET = String.raw`<\?(?:[^?]|\?(?!>))*\?>`
+
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: string }
 
+/** One tsc program run. */
+export type TscRun = { exitCode: number; stderr: string; memoryMB: number; ms: number }
+
 export type CheckResult = {
-  exitCode: number
+  /** Both programs' diagnostics; `fileName` is /src/*.js for .gs files and /html/*.js for pages. */
   diagnostics: Diagnostic[]
-  stderr: string
   cold: boolean
   wasmMB: number
   typesKB: number
-  memoryMB: number
-  /** Load timings are only present on the cold run. */
-  ms: { fetchWasm?: number; compileWasm?: number; fetchTypes?: number; check: number }
+  /** Only present on the cold run. */
+  load?: { fetchWasm: number; compileWasm: number; fetchTypes: number }
+  /** The .gs files, checked against the Apps Script server runtime. */
+  scripts: TscRun
+  /** The pages' inline scripts, checked against the browser; absent when no page has one. */
+  html?: TscRun
 }
 
 /** `loadMs` is the time to get the formatter ready (wasm fetch + compile + instantiate on first use, ~0 after). */

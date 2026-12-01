@@ -27,7 +27,7 @@ const log = (snapshot: Snapshot, report: Report, roundTripMs: number) => {
     const { check, format } = report
     if (check.ok) {
       const { diagnostics, ...stats } = check.value
-      const names = new Map(snapshot.files.map(f => [pathOf(f.name), f.name]))
+      const names = new Map(snapshot.files.map(f => [pathOf(f), f.name]))
       console.log(`${tag} tsrs`, stats)
       console.table(
         diagnostics.map(d => ({

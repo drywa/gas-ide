@@ -1,5 +1,5 @@
 import { tsc } from "@tsrs/wasm"
-import { args, projectFiles } from "./check.ts"
+import { args, htmlArgs, isHtmlScript, projectFiles } from "./check.ts"
 import { errorText, round, timed, type CheckResult, type Envelope, type GasFile, type Outcome } from "./shared.ts"
 
 // Fetch and compile separately (instead of tsc's own loadModule) so cold-start time can be split and reported.
@@ -17,23 +17,31 @@ const loadTypes = async () => {
 let wasm: ReturnType<typeof loadWasm> | undefined
 let types: ReturnType<typeof loadTypes> | undefined
 
+const runTsc = async (args: string[], files: Record<string, string>, module: WebAssembly.Module) => {
+  const [r, ms] = await timed(() => tsc(args, { module, files, diagnostics: "json" }))
+  return { diagnostics: r.diagnostics ?? [], exitCode: r.exitCode, stderr: r.stderr, memoryMB: round(r.memoryBytes / 2 ** 20), ms }
+}
+
+// The two programs need different globals (Apps Script services vs DOM), so they're two runs; one after the other,
+// since a tsc call keeps this worker busy anyway.
 const run = async (files: GasFile[]): Promise<CheckResult> => {
   const cold = !wasm
   wasm ??= loadWasm().catch(e => ((wasm = undefined), Promise.reject(e)))
   types ??= loadTypes().catch(e => ((types = undefined), Promise.reject(e)))
   const [w, t] = await Promise.all([wasm, types])
-  const [result, check] = await timed(() =>
-    tsc(args, { module: w.module, files: projectFiles(files, t.files), diagnostics: "json" }),
-  )
+  const project = projectFiles(files, t.files)
+  const { diagnostics, ...scripts } = await runTsc(args, project, w.module)
+  const { diagnostics: htmlDiagnostics = [], ...html } = Object.keys(project).some(isHtmlScript)
+    ? await runTsc(htmlArgs, project, w.module)
+    : {}
   return {
-    exitCode: result.exitCode,
-    diagnostics: result.diagnostics ?? [],
-    stderr: result.stderr,
+    diagnostics: [...diagnostics, ...htmlDiagnostics],
     cold,
     wasmMB: w.wasmMB,
     typesKB: t.typesKB,
-    memoryMB: round(result.memoryBytes / 2 ** 20),
-    ms: cold ? { ...w.ms, ...t.ms, check } : { check },
+    ...(cold && { load: { ...w.ms, ...t.ms } }),
+    scripts,
+    ...("exitCode" in html && { html }),
   }
 }
 

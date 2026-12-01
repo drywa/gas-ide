@@ -1,5 +1,5 @@
 // Offscreen document: owns the workers (service workers can't create them) and answers analyze requests.
-import { formatTarget, isScript } from "./snapshot.ts"
+import { formatTarget } from "./snapshot.ts"
 import type { CheckResult, Envelope, FormatResult, GasFile, Outcome, Report, Snapshot } from "./shared.ts"
 
 const spawn = <In, Out>(url: string, onCrash: (error: string) => Out) => {
@@ -27,7 +27,7 @@ const format = spawn<GasFile, Outcome<FormatResult>>("format.worker.js", error =
 const analyze = async (snapshot: Snapshot): Promise<Report> => {
   const target = formatTarget(snapshot)
   const [checked, formatted] = await Promise.all([
-    check(snapshot.files.filter(isScript)),
+    check(snapshot.files),
     target.file ? format(target.file) : target,
   ])
   return { check: checked, format: formatted }
