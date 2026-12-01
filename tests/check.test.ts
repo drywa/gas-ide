@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import { test } from "node:test"
 import { gasTypes } from "../build.ts"
 import { args, htmlArgs, htmlScript, projectFiles } from "../src/check.ts"
+import { typescriptConfig } from "../src/settings-typescript.ts"
 
 const read = (name: string) => readFile(new URL(`fixtures/${name}`, import.meta.url), "utf8")
 const file = (name: string, language: string, text: string, i = 0) => ({ id: `file_${i + 1}`, name, uri: `test://${name}`, language, text })
@@ -12,7 +13,7 @@ const found = (result: Awaited<ReturnType<typeof tsc>>) =>
 
 test("GAS globals resolve through the in-memory @types and real errors are reported", async () => {
   const files = await Promise.all(["Code.gs", "Util.gs"].map(async (name, i) => file(name, "javascript", await read(name), i)))
-  const result = await tsc(args, { files: projectFiles(files, await gasTypes()), diagnostics: "json" })
+  const result = await tsc(args, { files: projectFiles(files, await gasTypes(), typescriptConfig({})), diagnostics: "json" })
   assert.equal(result.stderr, "")
   assert.deepEqual(found(result), ["/src/Code.js:10 TS2554", "/src/Code.js:12 TS2584"])
 })
@@ -42,7 +43,7 @@ test("pages are checked against the DOM and google.script, not the Apps Script s
     file("Other.html", "html", "<script>\nconst items = [1]\nitems.push('x')\n</script>\n", 1),
     file("Code.gs", "javascript", "function f() { return SpreadsheetApp.getActive() }\n", 2),
   ]
-  const project = projectFiles(files, await gasTypes())
+  const project = projectFiles(files, await gasTypes(), typescriptConfig({}))
   const html = await tsc(htmlArgs, { files: project, diagnostics: "json" })
   assert.equal(html.stderr, "")
   // Page.html:18 `getElementById` may be null, and `i` is implicitly any since `items` came from a scriptlet (the
@@ -54,4 +55,15 @@ test("pages are checked against the DOM and google.script, not the Apps Script s
     "/html/Page.js:22 TS2304",
   ])
   assert.deepEqual(found(await tsc(args, { files: project, diagnostics: "json" })), [])
+})
+
+test("TypeScript settings reach the programs", async () => {
+  const files = [file("Page.html", "html", await read("Page.html")), file("Code.gs", "javascript", "function f(a) { return a }\n", 1)]
+  const project = projectFiles(files, await gasTypes(), typescriptConfig({ noImplicitAny: false, "gs.lib": ["es2020", "dom"] }))
+  assert.deepEqual(found(await tsc(htmlArgs, { files: project, diagnostics: "json" })), [
+    "/html/Page.js:18 TS2531",
+    "/html/Page.js:22 TS2304",
+  ])
+  assert.match(project["/tsconfig.json"]!, /"lib":\["es2020","dom"\]/)
+  assert.doesNotMatch(project["/tsconfig.html.json"]!, /"es2020"/)
 })

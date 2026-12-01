@@ -1,26 +1,5 @@
+import type { TypescriptConfig } from "./settings-typescript.ts"
 import { SCRIPTLET, type GasFile } from "./shared.ts"
-
-const common = { allowJs: true, checkJs: true, strict: true, noEmit: true, skipLibCheck: true }
-
-// TS 7 defaults `types` to [], so each program names its @types package; both resolve through the in-memory
-// /node_modules/@types path. Apps Script's V8 runtime has no DOM, so `lib` stays ES-only.
-export const tsconfig = {
-  compilerOptions: { ...common, target: "es2020", lib: ["es2020"], types: ["google-apps-script"] },
-  include: ["src/**/*.js"],
-}
-
-// HtmlService pages run in the user's browser: DOM and the google.script client API, none of the server services.
-// Every page is its own module, so two pages that each declare a top-level `const form` don't collide.
-export const htmlTsconfig = {
-  compilerOptions: {
-    ...common,
-    target: "es2022",
-    lib: ["es2022", "dom", "dom.iterable"],
-    types: ["google.script.client-side"],
-    moduleDetection: "force",
-  },
-  include: ["html"],
-}
 
 export const args = ["-p", "/tsconfig.json"]
 export const htmlArgs = ["-p", "/tsconfig.html.json"]
@@ -70,10 +49,11 @@ const sources = (files: GasFile[]) =>
     return js ? [[pathOf(f), js]] : []
   })
 
-export const projectFiles = (files: GasFile[], types: Record<string, string>) => ({
+/** `config` is `typescriptConfig` of the settings: gaside's presets plus the user's options. */
+export const projectFiles = (files: GasFile[], types: Record<string, string>, { gs, html, watchOptions }: TypescriptConfig) => ({
   ...types,
-  "/tsconfig.json": JSON.stringify(tsconfig),
-  "/tsconfig.html.json": JSON.stringify(htmlTsconfig),
+  "/tsconfig.json": JSON.stringify({ compilerOptions: gs, include: ["src/**/*.js"], watchOptions }),
+  "/tsconfig.html.json": JSON.stringify({ compilerOptions: html, include: ["html"], watchOptions }),
   "/html/scriptlets.d.ts": SCRIPTLET_DECL,
   ...Object.fromEntries(sources(files)),
 })

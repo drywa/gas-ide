@@ -1,9 +1,11 @@
 import { createFromWasmModule } from "@dprint/formatter"
-import { createPatch } from "diff"
-import { SCRIPTLET, errorText, timed, type FormatResult, type GasFile, type Outcome } from "./shared.ts"
+import { createPatch, diffLines } from "diff"
+import { oxfmtConfig } from "./settings-oxfmt.ts"
+import { SCRIPTLET, errorText, timed, type Edit, type FormatResult, type GasFile, type Outcome } from "./shared.ts"
 import { formatExtensions } from "./snapshot.ts"
 
-export type Format = (text: string, language: string) => string
+type Config = Record<string, unknown>
+export type Format = (text: string, language: string, config?: Config) => string
 
 const SCRIPTLETS = new RegExp(SCRIPTLET, "g")
 const MASKABLE = new RegExp(String.raw`^([ \t]*)(${SCRIPTLET})([ \t]*)$|${SCRIPTLET}`, "gm")
@@ -43,36 +45,67 @@ const withScriptlets = (text: string, format: (masked: string) => string) => {
 
 /**
  * oxfmt's Rust core (oxc_formatter), built to wasm as dprint-plugin-oxc. The module has no imports, so no WASI shim.
- * `lineWidth: 80` keeps the Prettier-compatible output we validated against; oxfmt's own default is 100.
+ * `config` is the plugin config (`oxfmtConfig`); dprint ignores invalid values, so any it reports fail the format.
  */
 export const oxfmt = (module: WebAssembly.Module): Format => {
-  const create = () => {
-    const formatter = createFromWasmModule(module)
-    formatter.setConfig({ lineWidth: 80 }, {})
-    return formatter
+  let formatter = createFromWasmModule(module)
+  let applied: string | undefined
+  const configure = (config: Config) => {
+    const key = JSON.stringify(config)
+    if (key === applied) return
+    applied = undefined
+    formatter.setConfig({}, config)
+    const problems = formatter.getConfigDiagnostics()
+    if (problems.length) throw new Error(`invalid oxfmt settings: ${problems.map(p => `${p.propertyName}: ${p.message}`).join("; ")}`)
+    applied = key
   }
-  let formatter = create()
-  const run = (fileText: string, ext: string) => {
+  const run = (fileText: string, ext: string, config: Config) => {
     try {
+      configure(config)
       return formatter.formatText({ filePath: `file.${ext}`, fileText })
     } catch (e) {
       // A stack overflow or trap mid-call (panic = "abort") leaves the instance poisoned: every later call traps.
-      if (e instanceof RangeError || e instanceof WebAssembly.RuntimeError) formatter = create()
+      if (e instanceof RangeError || e instanceof WebAssembly.RuntimeError) {
+        formatter = createFromWasmModule(module)
+        applied = undefined
+      }
       throw e
     }
   }
-  return (text, language) => {
+  return (text, language, config = oxfmtConfig({})) => {
     const ext = formatExtensions[language]
     if (!ext) throw new Error(`no formatter for ${language}`)
-    return ext === "html" ? withScriptlets(text, masked => run(masked, ext)) : run(text, ext)
+    return ext === "html" ? withScriptlets(text, masked => run(masked, ext, config)) : run(text, ext, config)
   }
 }
 
-export const runFormat = async (file: GasFile, load: () => Format | Promise<Format>): Promise<Outcome<FormatResult>> => {
+/** Line-level edits from `before` to `after`; each run of removed and added lines becomes one replacement. */
+export const editsBetween = (before: string, after: string) => {
+  const edits: Edit[] = []
+  let offset = 0
+  for (const { added, removed, value } of diffLines(before, after)) {
+    if (!added && !removed) {
+      offset += value.length
+      continue
+    }
+    const last = edits.at(-1)
+    const edit = last && last.offset + last.length === offset ? last : edits[edits.push({ offset, length: 0, text: "" }) - 1]!
+    if (added) edit.text += value
+    else {
+      edit.length += value.length
+      offset += value.length
+    }
+  }
+  return edits
+}
+
+export const runFormat = async (file: GasFile, load: () => Format | Promise<Format>, config?: Config): Promise<Outcome<FormatResult>> => {
   try {
     const [format, loadMs] = await timed(load)
-    const [output, ms] = await timed(() => format(file.text, file.language))
-    return { ok: true, value: { ms, loadMs, changed: output !== file.text, patch: createPatch(file.name, file.text, output), output } }
+    const [output, ms] = await timed(() => format(file.text, file.language, config))
+    const changed = output !== file.text
+    const patch = createPatch(file.name, file.text, output)
+    return { ok: true, value: { ms, loadMs, changed, patch, output, edits: editsBetween(file.text, output) } }
   } catch (e) {
     return { ok: false, error: errorText(e) }
   }

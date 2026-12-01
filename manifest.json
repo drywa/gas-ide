@@ -4,11 +4,20 @@
   "version": "0.0.1",
   "description": "In browser type-checking, and formatting of Google Apps Script files.",
   "minimum_chrome_version": "116",
-  "permissions": ["offscreen"],
+  "permissions": ["offscreen", "storage"],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "Open gaside settings" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
   "commands": {
-    "_execute_action": { "suggested_key": { "default": "Alt+Shift+K" } }
+    "run": {
+      "suggested_key": { "default": "Alt+Shift+K" },
+      "description": "Type-check the project and format the active file, logging the results to the page console"
+    },
+    "format": {
+      "suggested_key": { "default": "Alt+Shift+F" },
+      "description": "Format the active file"
+    },
+    "_execute_action": { "description": "Open gaside settings" }
   },
   "content_scripts": [
     {

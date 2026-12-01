@@ -1,5 +1,8 @@
-// Service worker: trigger (action click / Alt+Shift+K via _execute_action), offscreen lifecycle, and message relay.
-import { errorText } from "./shared.ts";
+// Service worker: the settings page (action click), the run/format commands, offscreen lifecycle, and message relay.
+import { loadSettings } from "./settings.ts";
+import { oxfmtConfig } from "./settings-oxfmt.ts";
+import { typescriptConfig } from "./settings-typescript.ts";
+import { errorText, type Configs } from "./shared.ts";
 
 let offscreen: Promise<void> | undefined;
 
@@ -21,11 +24,22 @@ const ensureOffscreen = () =>
       throw e;
     }));
 
-chrome.action.onClicked.addListener(async (tab) => {
-  if (!tab.id) return;
+const configs = async (): Promise<Configs> => {
+  const settings = await loadSettings();
+  return {
+    oxfmt: oxfmtConfig(settings.oxfmt),
+    typescript: typescriptConfig(settings.typescript),
+  };
+};
+
+chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+
+// `run` type-checks and formats into the console; `format` formats the active file in the editor.
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (!tab?.id || (command !== "run" && command !== "format")) return;
   try {
-    const answer = await chrome.tabs.sendMessage(tab.id, { type: "run" });
-    console.log("[gaside] run started", answer);
+    const answer = await chrome.tabs.sendMessage(tab.id, { type: command });
+    console.log(`[gaside] ${command} started`, answer);
   } catch (e) {
     console.warn(
       "[gaside] no frame with Monaco answered (not script.google.com, or reload the tab after installing)",
@@ -36,13 +50,16 @@ chrome.action.onClicked.addListener(async (tab) => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.target !== "background") return;
-  ensureOffscreen()
-    .then(() =>
+  Promise.all([ensureOffscreen(), configs()])
+    .then(([, configs]) =>
       chrome.runtime.sendMessage({
         target: "offscreen",
-        snapshot: message.snapshot,
+        job: message.job,
+        configs,
       }),
     )
-    .then(sendResponse, (e) => sendResponse({ error: errorText(e) }));
+    .then(sendResponse, (e) =>
+      sendResponse({ ok: false, error: errorText(e) }),
+    );
   return true;
 });

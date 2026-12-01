@@ -1,0 +1,90 @@
+// Settings schema shared by the options page and the code that applies it. Only the user's overrides are stored
+// (chrome.storage.sync, one item per section), so changing a default here reaches everyone who hasn't touched it.
+
+export type SectionId = "extension" | "oxfmt" | "typescript"
+/** A section's stored overrides, keyed by `Field.id`. */
+export type Values = Record<string, unknown>
+export type Settings = Record<SectionId, Values>
+
+export type Field = {
+  /** Storage key within its section. */
+  id: string
+  /** The option's name in the tool's config. */
+  key: string
+  label?: string
+  type: "boolean" | "number" | "string" | "enum" | "list" | "json"
+  doc: string
+  values?: readonly string[]
+  /** The tool's own default, when it's a fixed value. */
+  default?: unknown
+  /** The tool's own default, when it depends on other options. */
+  defaultText?: string
+  /** What gaside passes when the user hasn't set it; takes the place of `default`. */
+  preset?: unknown
+  /** Shown before the first change: the option makes no sense (or breaks things) in gaside. */
+  warning?: string
+  min?: number
+  max?: number
+  /** The `id` of the boolean option whose object form this sub-option belongs to (oxfmt's jsdoc, sortImports...). */
+  parent?: string
+  /** Where a TypeScript option goes: both programs' compilerOptions (unset), one program's, watchOptions, or tsrs. */
+  scope?: "gs" | "html" | "watch" | "tsrs"
+}
+/** `collapsed`: nothing in it is worth changing in gaside, so the options page folds it away. */
+export type Group = { title: string; doc?: string; collapsed?: boolean; fields: Field[] }
+export type Section = {
+  id: SectionId
+  title: string
+  doc: string
+  groups: Group[]
+  /** The config the tool ends up with, shown on the options page. */
+  preview?: (values: Values) => unknown
+}
+
+type Options = Partial<Omit<Field, "id" | "key" | "type" | "doc">>
+const field =
+  (type: Field["type"]) =>
+  (key: string, doc: string, options: Options = {}): Field => ({ id: key, key, type, doc, ...options })
+
+/** A boolean defaults to false unless given a `default` or a `defaultText`. */
+export const bool = (key: string, doc: string, options: Options = {}) =>
+  field("boolean")(key, doc, "defaultText" in options ? options : { default: false, ...options })
+export const num = field("number")
+export const str = field("string")
+export const list = field("list")
+export const json = field("json")
+export const oneOf = (key: string, values: readonly string[], doc: string, options: Options = {}) =>
+  field("enum")(key, doc, { values, ...options })
+
+export const fieldsOf = (section: Section) => section.groups.flatMap(g => g.fields)
+/** The value the tool gets: the user's, else gaside's preset, else the tool's default (undefined if conditional). */
+export const effective = (f: Field, values: Values) => values[f.id] ?? f.preset ?? f.default
+/** The options the user or gaside set, as `{ key: value }`; everything else is left to the tool. */
+export const explicit = (fields: Field[], values: Values) =>
+  Object.fromEntries(fields.flatMap(f => (values[f.id] ?? f.preset) === undefined ? [] : [[f.key, values[f.id] ?? f.preset]]))
+
+const formatOnSave = bool(
+  "formatOnSave",
+  "Format the active file with oxfmt when you press Ctrl+S (⌘S on macOS), then save it. The formatting is one undo " +
+    "step. If formatting fails or takes longer than 5 seconds, the file is saved as it is and the reason is logged to " +
+    "the page console.",
+  { label: "Format on save" },
+)
+
+export const extension: Section = {
+  id: "extension",
+  title: "gaside",
+  doc: "How gaside behaves in the Apps Script editor.",
+  groups: [{ title: "Editor", fields: [formatOnSave] }],
+}
+
+export const extensionConfig = (values: Values) => ({ formatOnSave: effective(formatOnSave, values) === true })
+
+const SECTIONS: SectionId[] = ["extension", "oxfmt", "typescript"]
+
+export const loadSettings = async (): Promise<Settings> => {
+  const stored = await chrome.storage.sync.get(SECTIONS)
+  return Object.fromEntries(SECTIONS.map(id => [id, stored[id] ?? {}])) as Settings
+}
+
+export const saveSection = (id: SectionId, values: Values) => chrome.storage.sync.set({ [id]: values })

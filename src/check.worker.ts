@@ -1,6 +1,7 @@
 import { tsc } from "@tsrs/wasm"
 import { args, htmlArgs, isHtmlScript, projectFiles } from "./check.ts"
-import { errorText, round, timed, type CheckResult, type Envelope, type GasFile, type Outcome } from "./shared.ts"
+import type { TypescriptConfig } from "./settings-typescript.ts"
+import { errorText, round, timed, type CheckRequest, type CheckResult, type Envelope, type Outcome } from "./shared.ts"
 
 // Fetch and compile separately (instead of tsc's own loadModule) so cold-start time can be split and reported.
 const loadWasm = async () => {
@@ -17,22 +18,22 @@ const loadTypes = async () => {
 let wasm: ReturnType<typeof loadWasm> | undefined
 let types: ReturnType<typeof loadTypes> | undefined
 
-const runTsc = async (args: string[], files: Record<string, string>, module: WebAssembly.Module) => {
-  const [r, ms] = await timed(() => tsc(args, { module, files, diagnostics: "json" }))
+const runTsc = async (args: string[], files: Record<string, string>, module: WebAssembly.Module, { fast }: TypescriptConfig) => {
+  const [r, ms] = await timed(() => tsc(args, { module, files, diagnostics: "json", env: fast ? { TSRS_FAST: "1" } : {} }))
   return { diagnostics: r.diagnostics ?? [], exitCode: r.exitCode, stderr: r.stderr, memoryMB: round(r.memoryBytes / 2 ** 20), ms }
 }
 
 // The two programs need different globals (Apps Script services vs DOM), so they're two runs; one after the other,
 // since a tsc call keeps this worker busy anyway.
-const run = async (files: GasFile[]): Promise<CheckResult> => {
+const run = async ({ files, config }: CheckRequest): Promise<CheckResult> => {
   const cold = !wasm
   wasm ??= loadWasm().catch(e => ((wasm = undefined), Promise.reject(e)))
   types ??= loadTypes().catch(e => ((types = undefined), Promise.reject(e)))
   const [w, t] = await Promise.all([wasm, types])
-  const project = projectFiles(files, t.files)
-  const { diagnostics, ...scripts } = await runTsc(args, project, w.module)
+  const project = projectFiles(files, t.files, config)
+  const { diagnostics, ...scripts } = await runTsc(args, project, w.module, config)
   const { diagnostics: htmlDiagnostics = [], ...html } = Object.keys(project).some(isHtmlScript)
-    ? await runTsc(htmlArgs, project, w.module)
+    ? await runTsc(htmlArgs, project, w.module, config)
     : {}
   return {
     diagnostics: [...diagnostics, ...htmlDiagnostics],
@@ -45,7 +46,7 @@ const run = async (files: GasFile[]): Promise<CheckResult> => {
   }
 }
 
-addEventListener("message", async ({ data: { id, payload } }: MessageEvent<Envelope<GasFile[]>>) => {
+addEventListener("message", async ({ data: { id, payload } }: MessageEvent<Envelope<CheckRequest>>) => {
   const result: Outcome<CheckResult> = await run(payload).then(
     value => ({ ok: true, value }),
     e => ({ ok: false, error: errorText(e) }),

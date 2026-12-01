@@ -2,7 +2,8 @@ import { getBuffer } from "@dprint/oxc"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { test } from "node:test"
-import { oxfmt, runFormat } from "../src/format.ts"
+import { editsBetween, oxfmt, runFormat } from "../src/format.ts"
+import type { Edit } from "../src/shared.ts"
 
 const format = oxfmt(new WebAssembly.Module(getBuffer()))
 const file = (name: string, language: string, text: string) => ({ id: "file_1", name, uri: `test://${name}`, language, text })
@@ -32,6 +33,32 @@ test("recovers after a stack overflow poisons the wasm instance", () => {
   const fresh = oxfmt(new WebAssembly.Module(getBuffer()))
   assert.throws(() => fresh(`const x = ${"[".repeat(5000)}${"]".repeat(5000)}\n`, "javascript"))
   assert.equal(fresh("let  a=1", "javascript"), "let a = 1;\n")
+})
+
+test("settings reach the formatter, and leaving them out goes back to gaside's defaults", () => {
+  const text = "const a = \"x\"; [1].map((n) => n)"
+  assert.equal(format(text, "javascript", { lineWidth: 80, quoteStyle: "single", semicolons: "asNeeded", arrowParentheses: "asNeeded" }), "const a = 'x'\n;[1].map(n => n)\n")
+  assert.equal(format(text, "javascript"), 'const a = "x";\n[1].map((n) => n);\n')
+})
+
+test("settings oxfmt reports as invalid fail the format instead of being ignored", () => {
+  assert.throws(() => format("let a", "javascript", { lineWidth: 80, semicolons: "sometimes" }), /invalid oxfmt settings: semicolons/)
+  assert.equal(format("let  a", "javascript"), "let a;\n")
+})
+
+const applyEdits = (text: string, edits: Edit[]) =>
+  edits.reduceRight((out, { offset, length, text }) => out.slice(0, offset) + text + out.slice(offset + length), text)
+
+test("edits turn the original into the output, touching only the lines that changed", async () => {
+  const original = await readFile(new URL("fixtures/Code.gs", import.meta.url), "utf8")
+  const result = await runFormat(file("Code.gs", "javascript", original), () => format)
+  assert.ok(result.ok, !result.ok ? result.error : "")
+  assert.equal(applyEdits(original, result.value.edits), result.value.output)
+  assert.deepEqual(editsBetween("a\nb\nc\n", "a\nB\nc\nd\n"), [
+    { offset: 2, length: 2, text: "B\n" },
+    { offset: 6, length: 0, text: "d\n" },
+  ])
+  assert.deepEqual(editsBetween("same\n", "same\n"), [])
 })
 
 test("formats JSON", () => {

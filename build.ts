@@ -22,7 +22,7 @@ if (import.meta.main) {
   await rm("dist", { recursive: true, force: true })
   const common: BuildOptions = { bundle: true, outdir: "dist", target: "chrome116", sourcemap: "linked", logLevel: "info" }
   await Promise.all([
-    build({ ...common, format: "iife", entryPoints: ["src/background.ts", "src/content.ts", "src/injector.ts", "src/offscreen.ts"] }),
+    build({ ...common, format: "iife", entryPoints: ["src/background.ts", "src/content.ts", "src/injector.ts", "src/offscreen.ts", "src/options.ts"] }),
     build({ ...common, format: "esm", entryPoints: ["src/check.worker.ts", "src/format.worker.ts"] }),
   ])
   await Promise.all([

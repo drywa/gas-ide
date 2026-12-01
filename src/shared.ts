@@ -1,8 +1,15 @@
 import type { Diagnostic } from "@tsrs/wasm";
+import type { TypescriptConfig } from "./settings-typescript.ts";
 
 /** Events between the MAIN-world injector and the isolated content script (same document, different worlds). */
 export const REQUEST_EVENT = "gaside:request";
 export const SNAPSHOT_EVENT = "gaside:snapshot";
+/** content -> injector: the extension settings the page side needs (`extensionConfig`). */
+export const SETTINGS_EVENT = "gaside:settings";
+/** injector -> content: Ctrl+S was held back to format first; `{ id }`. */
+export const SAVE_EVENT = "gaside:save";
+/** content -> injector: `Apply`, the edits to make and, for a held-back save, its id to let it go ahead. */
+export const APPLY_EVENT = "gaside:apply";
 
 /** `id` is the sidebar's data-res-id (file_1); `name` is the real file name (Code.gs) when the sidebar was found. */
 export type GasFile = {
@@ -46,6 +53,15 @@ export type CheckResult = {
   html?: TscRun;
 };
 
+/** Replace `length` UTF-16 code units at `offset` of the original text with `text`. */
+export type Edit = { offset: number; length: number; text: string };
+export type Apply = {
+  save?: number;
+  uri?: string;
+  text?: string;
+  edits: Edit[];
+};
+
 /** `loadMs` is the time to get the formatter ready (wasm fetch + compile + instantiate on first use, ~0 after). */
 export type FormatResult = {
   ms: number;
@@ -53,6 +69,20 @@ export type FormatResult = {
   changed: boolean;
   patch: string;
   output: string;
+  /** What turns the original text into `output`, line by line, so the editor keeps cursors and markers in place. */
+  edits: Edit[];
+};
+
+export type CheckRequest = { files: GasFile[]; config: TypescriptConfig };
+export type FormatRequest = { file: GasFile; config: Record<string, unknown> };
+
+/** What content asks the background for; the background adds the resolved `Configs` and hands it to the offscreen document. */
+export type Job =
+  | { type: "run"; snapshot: Snapshot }
+  | { type: "format"; file: GasFile };
+export type Configs = {
+  oxfmt: Record<string, unknown>;
+  typescript: TypescriptConfig;
 };
 
 export type Report =

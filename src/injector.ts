@@ -1,10 +1,22 @@
 // MAIN world: the only context that can see the page's Monaco instance. Answers snapshot requests from the isolated
-// content script synchronously, with JSON in the event detail (objects don't cross worlds reliably).
-import { REQUEST_EVENT, SNAPSHOT_EVENT } from "./shared.ts"
-import { buildSnapshot, type SidebarEntry } from "./snapshot.ts"
+// content script synchronously, with JSON in the event detail (objects don't cross worlds reliably). Applies the
+// formatting edits content sends back, and with format on save holds Ctrl+S back until they're in.
+import { APPLY_EVENT, REQUEST_EVENT, SAVE_EVENT, SETTINGS_EVENT, SNAPSHOT_EVENT, type Apply, type Edit } from "./shared.ts"
+import { buildSnapshot, formatExtensions, type SidebarEntry } from "./snapshot.ts"
 
-type Model = { uri: { path: string; toString(): string }; getLanguageId(): string; getValue(): string }
-type Monaco = { editor: { getModels(): Model[]; getEditors?(): { getModel(): Model | null }[] } }
+type Position = { lineNumber: number; column: number }
+type Operation = { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string }
+type Model = {
+  uri: { path: string; toString(): string }
+  getLanguageId(): string
+  getValue(): string
+  getPositionAt(offset: number): Position
+  pushEditOperations(selections: [], operations: Operation[], cursor: () => null): unknown
+}
+type Editor = { getModel(): Model | null; executeEdits(source: string, operations: Operation[]): boolean; pushUndoStop(): boolean }
+type Monaco = { editor: { getModels(): Model[]; getEditors?(): Editor[] } }
+
+const SAVE_TIMEOUT_MS = 5000
 
 const isMonaco = (value: unknown): value is Monaco =>
   typeof (value as Monaco | undefined)?.editor?.getModels === "function"
@@ -18,6 +30,8 @@ const findMonaco = () => {
     } catch {}
   }
 }
+
+const activeModel = (monaco: Monaco) => monaco.editor.getEditors?.().map(e => e.getModel()).find(Boolean)
 
 // `role=option` skips the inner menu button, which carries the same data-res-id. Class names are obfuscated, so
 // only the ARIA and data attributes are relied on.
@@ -34,10 +48,85 @@ const snapshot = (monaco: Monaco) =>
   buildSnapshot(
     monaco.editor.getModels().map(m => ({ uri: m.uri.toString(), path: m.uri.path, language: m.getLanguageId(), text: m.getValue() })),
     readSidebar(),
-    monaco.editor.getEditors?.().map(e => e.getModel()).find(Boolean)?.uri.toString(),
+    activeModel(monaco)?.uri.toString(),
   )
 
 document.addEventListener(REQUEST_EVENT, () => {
   const monaco = findMonaco()
   document.dispatchEvent(new CustomEvent(SNAPSHOT_EVENT, { detail: JSON.stringify(monaco ? snapshot(monaco) : null) }))
+})
+
+/** All edits at once and between undo stops, so the formatting is one undo step, like Monaco's own Format Document. */
+const applyEdits = (monaco: Monaco, uri: string, original: string | undefined, edits: Edit[]) => {
+  const model = monaco.editor.getModels().find(m => m.uri.toString() === uri)
+  if (!model || model.getValue() !== original)
+    return console.warn("[gaside] the file changed while it was being formatted, so the formatting wasn't applied")
+  const operations = edits.map(({ offset, length, text }) => {
+    const start = model.getPositionAt(offset)
+    const end = model.getPositionAt(offset + length)
+    const range = { startLineNumber: start.lineNumber, startColumn: start.column, endLineNumber: end.lineNumber, endColumn: end.column }
+    return { range, text }
+  })
+  const editor = monaco.editor.getEditors?.().find(e => e.getModel() === model)
+  if (!editor) return void model.pushEditOperations([], operations, () => null)
+  editor.pushUndoStop()
+  editor.executeEdits("gaside", operations)
+  editor.pushUndoStop()
+}
+
+// Format on save. The flag comes from content, since the keydown below has to decide synchronously.
+let formatOnSave = false
+document.addEventListener(SETTINGS_EVENT, e => {
+  formatOnSave = JSON.parse((e as CustomEvent<string>).detail).formatOnSave
+})
+
+let held: { id: number; event: KeyboardEvent; target: EventTarget; timer: ReturnType<typeof setTimeout> } | undefined
+let saves = 0
+
+/** Lets the held-back save go ahead: the same keys again, untrusted, so the keydown listener lets it through. */
+const release = (id: number) => {
+  if (held?.id !== id) return
+  const { event, target, timer } = held
+  held = undefined
+  clearTimeout(timer)
+  const { key, code, keyCode, ctrlKey, metaKey } = event
+  const again = new KeyboardEvent("keydown", { key, code, ctrlKey, metaKey, bubbles: true, cancelable: true, composed: true })
+  // Monaco's keybindings read the legacy keyCode, which the constructor can't set.
+  Object.defineProperties(again, { keyCode: { get: () => keyCode }, which: { get: () => keyCode } })
+  const to = target instanceof Node && target.isConnected ? target : (document.activeElement ?? document)
+  to.dispatchEvent(again)
+}
+
+const isSave = (e: KeyboardEvent) =>
+  (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === "s" || e.keyCode === 83)
+
+// A capture listener on window, added at document_start, runs before any of the page's own.
+addEventListener(
+  "keydown",
+  e => {
+    if (!formatOnSave || !e.isTrusted || !isSave(e)) return
+    const monaco = findMonaco()
+    const model = monaco && activeModel(monaco)
+    if (!model || !formatExtensions[model.getLanguageId()]) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (held) return // a save is already waiting for its formatting
+    const id = ++saves
+    const timer = setTimeout(() => {
+      console.warn(`[gaside] formatting took over ${SAVE_TIMEOUT_MS / 1000} s, saving without it`)
+      release(id)
+    }, SAVE_TIMEOUT_MS)
+    held = { id, event: e, target: e.composedPath()[0] ?? document, timer }
+    document.dispatchEvent(new CustomEvent(SAVE_EVENT, { detail: JSON.stringify({ id }) }))
+  },
+  true,
+)
+
+document.addEventListener(APPLY_EVENT, e => {
+  const { save, uri, text, edits }: Apply = JSON.parse((e as CustomEvent<string>).detail)
+  // A save that timed out has gone ahead already; formatting the file now would leave it unsaved.
+  if (save && held?.id !== save) return
+  const monaco = findMonaco()
+  if (monaco && uri && edits.length) applyEdits(monaco, uri, text, edits)
+  if (save) release(save)
 })
