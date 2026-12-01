@@ -1,7 +1,7 @@
 // Pure snapshot logic, kept out of the MAIN-world injector so it can be tested without Monaco or a DOM.
 import type { GasFile, Snapshot } from "./shared.ts"
 
-export type ModelInfo = { uri: string; path: string; language: string; text: string }
+export type ModelInfo = { uri: string; path: string; language: string; text: string; version?: number }
 /** One row of the "Project files" sidebar: `data-res-id`, `aria-label` and `aria-selected` of its `li[role=option]`. */
 export type SidebarEntry = { id: string; name: string; selected: boolean }
 
@@ -11,11 +11,11 @@ export const resIdOf = (path: string) => (path.split("/").pop() ?? "").replace(/
 export const buildSnapshot = (models: ModelInfo[], sidebar: SidebarEntry[], editorUri?: string): Snapshot => {
   const names = new Map(sidebar.map(e => [e.id, e.name]))
   const warnings = sidebar.length ? [] : ["project file list not found in the page; using Monaco model names"]
-  const files = models.map(({ uri, path, language, text }): GasFile => {
+  const files = models.map(({ uri, path, language, text, version }): GasFile => {
     const id = resIdOf(path)
     const name = names.get(id)
     if (!name && sidebar.length) warnings.push(`no project file for model ${uri}`)
-    return { id, name: name || path.split("/").pop() || uri, uri, language, text }
+    return { id, name: name || path.split("/").pop() || uri, uri, language, text, version }
   })
   const dupes = files.map(f => f.name).filter((n, i, all) => all.indexOf(n) !== i)
   if (dupes.length) warnings.push(`duplicate file names (later ones overwrite earlier ones): ${dupes.join(", ")}`)

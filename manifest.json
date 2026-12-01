@@ -11,7 +11,7 @@
   "commands": {
     "run": {
       "suggested_key": { "default": "Alt+Shift+K" },
-      "description": "Type-check the project and format the active file, logging the results to the page console"
+      "description": "Type-check the project and mark the problems in the editor"
     },
     "format": {
       "suggested_key": { "default": "Alt+Shift+F" },

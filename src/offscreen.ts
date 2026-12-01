@@ -1,6 +1,5 @@
-// Offscreen document: owns the workers (service workers can't create them) and answers analyze requests.
-import { formatTarget } from "./snapshot.ts"
-import type { CheckRequest, CheckResult, Configs, Envelope, FormatRequest, FormatResult, Job, Outcome, Report, Snapshot } from "./shared.ts"
+// Offscreen document: owns the workers (service workers can't create them) and answers check and format requests.
+import type { CheckRequest, CheckResult, Configs, Envelope, FormatRequest, FormatResult, Job, Outcome } from "./shared.ts"
 
 const spawn = <In, Out>(url: string, onCrash: (error: string) => Out) => {
   const worker = new Worker(url, { type: "module" })
@@ -24,20 +23,11 @@ const spawn = <In, Out>(url: string, onCrash: (error: string) => Out) => {
 const check = spawn<CheckRequest, Outcome<CheckResult>>("check.worker.js", error => ({ ok: false, error }))
 const format = spawn<FormatRequest, Outcome<FormatResult>>("format.worker.js", error => ({ ok: false, error }))
 
-const analyze = async (snapshot: Snapshot, { oxfmt, typescript }: Configs): Promise<Report> => {
-  const target = formatTarget(snapshot)
-  const [checked, formatted] = await Promise.all([
-    check({ files: snapshot.files, config: typescript }),
-    target.file ? format({ file: target.file, config: oxfmt }) : target,
-  ])
-  return { check: checked, format: formatted }
-}
-
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.target !== "offscreen") return
   const { job, configs }: { job: Job; configs: Configs } = message
   const answer: Promise<unknown> =
-    job.type === "run" ? analyze(job.snapshot, configs) : format({ file: job.file, config: configs.oxfmt })
+    job.type === "check" ? check({ files: job.files, config: configs.typescript }) : format({ file: job.file, config: configs.oxfmt })
   answer.then(sendResponse)
   return true
 })

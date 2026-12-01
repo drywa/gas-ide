@@ -1,20 +1,44 @@
 // MAIN world: the only context that can see the page's Monaco instance. Answers snapshot requests from the isolated
 // content script synchronously, with JSON in the event detail (objects don't cross worlds reliably). Applies the
-// formatting edits content sends back, and with format on save holds Ctrl+S back until they're in.
-import { APPLY_EVENT, REQUEST_EVENT, SAVE_EVENT, SETTINGS_EVENT, SNAPSHOT_EVENT, type Apply, type Edit } from "./shared.ts"
+// formatting edits content sends back, and with format on save holds Ctrl+S back until they're in. Shows the
+// type-check's problems as Monaco markers and, in live mode, asks content for a check after edits.
+import { isChecked, OWNER, type FileMarkers, type Marker } from "./markers.ts"
+import type { ExtensionConfig } from "./settings.ts"
+import {
+  APPLY_EVENT,
+  CHECK_EVENT,
+  MARKERS_EVENT,
+  REQUEST_EVENT,
+  SAVE_EVENT,
+  SETTINGS_EVENT,
+  SNAPSHOT_EVENT,
+  type Apply,
+  type Edit,
+} from "./shared.ts"
 import { buildSnapshot, formatExtensions, type SidebarEntry } from "./snapshot.ts"
 
 type Position = { lineNumber: number; column: number }
 type Operation = { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string }
+type Uri = { path: string; toString(): string }
 type Model = {
-  uri: { path: string; toString(): string }
+  uri: Uri
   getLanguageId(): string
   getValue(): string
+  getVersionId(): number
   getPositionAt(offset: number): Position
   pushEditOperations(selections: [], operations: Operation[], cursor: () => null): unknown
+  onDidChangeContent(listener: () => void): unknown
 }
 type Editor = { getModel(): Model | null; executeEdits(source: string, operations: Operation[]): boolean; pushUndoStop(): boolean }
-type Monaco = { editor: { getModels(): Model[]; getEditors?(): Editor[] } }
+type MarkerData = Omit<Marker, "relatedInformation"> & { relatedInformation?: (Omit<NonNullable<Marker["relatedInformation"]>[number], "resource"> & { resource: Uri })[] }
+type Monaco = {
+  editor: {
+    getModels(): Model[]
+    getEditors?(): Editor[]
+    setModelMarkers?(model: Model, owner: string, markers: MarkerData[]): void
+    onDidCreateModel?(listener: (model: Model) => void): unknown
+  }
+}
 
 const SAVE_TIMEOUT_MS = 5000
 
@@ -46,7 +70,13 @@ const readSidebar = () =>
 
 const snapshot = (monaco: Monaco) =>
   buildSnapshot(
-    monaco.editor.getModels().map(m => ({ uri: m.uri.toString(), path: m.uri.path, language: m.getLanguageId(), text: m.getValue() })),
+    monaco.editor.getModels().map(m => ({
+      uri: m.uri.toString(),
+      path: m.uri.path,
+      language: m.getLanguageId(),
+      text: m.getValue(),
+      version: m.getVersionId(),
+    })),
     readSidebar(),
     activeModel(monaco)?.uri.toString(),
   )
@@ -74,10 +104,78 @@ const applyEdits = (monaco: Monaco, uri: string, original: string | undefined, e
   editor.pushUndoStop()
 }
 
-// Format on save. The flag comes from content, since the keydown below has to decide synchronously.
-let formatOnSave = false
+// The settings come from content, since the keydown below has to decide synchronously. Until they arrive, nothing
+// happens on its own.
+let config: ExtensionConfig = { formatOnSave: false, check: "manual", checkDelay: 500, debug: false }
 document.addEventListener(SETTINGS_EVENT, e => {
-  formatOnSave = JSON.parse((e as CustomEvent<string>).detail).formatOnSave
+  const was = config.check
+  config = JSON.parse((e as CustomEvent<string>).detail)
+  if (config.check === "live" && was !== "live") {
+    hook()
+    schedule()
+  }
+})
+
+let timer: ReturnType<typeof setTimeout> | undefined
+/** In live mode, a check once the edits have stopped for `checkDelay`; content runs one at a time and catches up. */
+const schedule = () => {
+  if (config.check !== "live") return
+  clearTimeout(timer)
+  timer = setTimeout(() => document.dispatchEvent(new CustomEvent(CHECK_EVENT)), config.checkDelay)
+}
+
+/** What gaside last showed per model URI, with the text it was for, to put back when the page recreates the model. */
+const shown = new Map<string, { text: string; markers: MarkerData[] }>()
+
+const restore = (monaco: Monaco, model: Model) => {
+  const last = shown.get(model.uri.toString())
+  if (last && last.text === model.getValue()) monaco.editor.setModelMarkers?.(model, OWNER, last.markers)
+}
+
+let hooked: Monaco | undefined
+/** Watches the checked models for edits, once Monaco is there. Returns Monaco if it's found. */
+const hook = () => {
+  if (hooked) return hooked
+  const monaco = findMonaco()
+  if (!monaco?.editor.onDidCreateModel) return monaco
+  hooked = monaco
+  const watch = (model: Model) => isChecked({ language: model.getLanguageId() }) && model.onDidChangeContent(schedule)
+  monaco.editor.getModels().forEach(watch)
+  monaco.editor.onDidCreateModel(model => {
+    watch(model)
+    restore(monaco, model)
+    schedule()
+  })
+  schedule() // the project as it was opened
+  return monaco
+}
+
+// Monaco loads after document_start, and nothing tells when; give up after a minute in frames that have none.
+let tries = 0
+const poll = setInterval(() => {
+  hook()
+  if (hooked || ++tries >= 60) clearInterval(poll)
+}, 1000)
+
+document.addEventListener(MARKERS_EVENT, e => {
+  const files: FileMarkers[] = JSON.parse((e as CustomEvent<string>).detail)
+  const monaco = hook()
+  if (!monaco?.editor.setModelMarkers) return console.warn("[gaside] this Monaco can't show markers")
+  const models = new Map(monaco.editor.getModels().map(m => [m.uri.toString(), m]))
+  for (const { uri, version, markers } of files) {
+    const model = models.get(uri)
+    // Edited since the snapshot: these positions are off, and in live mode a newer check is on its way.
+    if (!model || (version !== undefined && model.getVersionId() !== version)) continue
+    const data = markers.map(({ relatedInformation, ...m }) => ({
+      ...m,
+      relatedInformation: relatedInformation?.flatMap(r => {
+        const resource = models.get(r.resource)?.uri
+        return resource ? [{ ...r, resource }] : []
+      }),
+    }))
+    monaco.editor.setModelMarkers(model, OWNER, data)
+    shown.set(uri, { text: model.getValue(), markers: data })
+  }
 })
 
 let held: { id: number; event: KeyboardEvent; target: EventTarget; timer: ReturnType<typeof setTimeout> } | undefined
@@ -104,7 +202,7 @@ const isSave = (e: KeyboardEvent) =>
 addEventListener(
   "keydown",
   e => {
-    if (!formatOnSave || !e.isTrusted || !isSave(e)) return
+    if (!config.formatOnSave || !e.isTrusted || !isSave(e)) return
     const monaco = findMonaco()
     const model = monaco && activeModel(monaco)
     if (!model || !formatExtensions[model.getLanguageId()]) return

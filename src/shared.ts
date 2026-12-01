@@ -10,6 +10,10 @@ export const SETTINGS_EVENT = "gaside:settings";
 export const SAVE_EVENT = "gaside:save";
 /** content -> injector: `Apply`, the edits to make and, for a held-back save, its id to let it go ahead. */
 export const APPLY_EVENT = "gaside:apply";
+/** injector -> content: a file changed and the live-check delay is over; type-check the project. */
+export const CHECK_EVENT = "gaside:check";
+/** content -> injector: `FileMarkers[]`, the problems to show in each checked file. */
+export const MARKERS_EVENT = "gaside:markers";
 
 /** `id` is the sidebar's data-res-id (file_1); `name` is the real file name (Code.gs) when the sidebar was found. */
 export type GasFile = {
@@ -18,6 +22,8 @@ export type GasFile = {
   uri: string;
   language: string;
   text: string;
+  /** The model's version id when the snapshot was taken, so results for a file edited since can be told apart. */
+  version?: number;
 };
 export type Snapshot = {
   files: GasFile[];
@@ -78,19 +84,12 @@ export type FormatRequest = { file: GasFile; config: Record<string, unknown> };
 
 /** What content asks the background for; the background adds the resolved `Configs` and hands it to the offscreen document. */
 export type Job =
-  | { type: "run"; snapshot: Snapshot }
+  | { type: "check"; files: GasFile[] }
   | { type: "format"; file: GasFile };
 export type Configs = {
   oxfmt: Record<string, unknown>;
   typescript: TypescriptConfig;
 };
-
-export type Report =
-  | {
-      check: Outcome<CheckResult>;
-      format: Outcome<FormatResult> | { skipped: string };
-    }
-  | { error: string };
 
 /** A worker request/response envelope. */
 export type Envelope<T> = { id: number; payload: T };

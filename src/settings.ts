@@ -71,14 +71,46 @@ const formatOnSave = bool(
   { label: "Format on save" },
 )
 
+const check = oneOf(
+  "check",
+  ["live", "manual"],
+  "When to type-check the project. Problems are underlined in the editor; hover one for its message, and F8 / " +
+    "Shift+F8 jump between them. live: shortly after you stop typing, and with the type-check shortcut. manual: " +
+    "only with the type-check shortcut.",
+  { label: "Type-check", default: "live" },
+)
+
+const checkDelay = num(
+  "checkDelay",
+  "In live mode, how long to wait after the last keystroke before type-checking, in milliseconds. Each check " +
+    "compiles the whole project, so a longer wait saves work on large projects.",
+  { label: "Type-check delay", default: 500, min: 0, max: 10000 },
+)
+
+const debug = bool(
+  "debug",
+  "Log what gaside does to the page's developer console: the project files it read, type-check timings and " +
+    "diagnostics, and formatting results. Errors are logged either way.",
+  { label: "Log to the console" },
+)
+
 export const extension: Section = {
   id: "extension",
   title: "gaside",
   doc: "How gaside behaves in the Apps Script editor.",
-  groups: [{ title: "Editor", fields: [formatOnSave] }],
+  groups: [
+    { title: "Editor", fields: [check, checkDelay, formatOnSave] },
+    { title: "Debugging", fields: [debug] },
+  ],
 }
 
-export const extensionConfig = (values: Values) => ({ formatOnSave: effective(formatOnSave, values) === true })
+export const extensionConfig = (values: Values) => ({
+  formatOnSave: effective(formatOnSave, values) === true,
+  check: effective(check, values) === "manual" ? ("manual" as const) : ("live" as const),
+  checkDelay: Number(effective(checkDelay, values)),
+  debug: effective(debug, values) === true,
+})
+export type ExtensionConfig = ReturnType<typeof extensionConfig>
 
 const SECTIONS: SectionId[] = ["extension", "oxfmt", "typescript"]
 

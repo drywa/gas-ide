@@ -18,7 +18,8 @@ test("every field has a unique id, docs, and a default among its values", () => 
 })
 
 test("unset settings give gaside's defaults", () => {
-  assert.deepEqual(extensionConfig({}), { formatOnSave: false })
+  assert.deepEqual(extensionConfig({}), { formatOnSave: false, check: "live", checkDelay: 500, debug: false })
+  assert.deepEqual(extensionConfig({ check: "manual", checkDelay: 2000 }), { formatOnSave: false, check: "manual", checkDelay: 2000, debug: false })
   assert.deepEqual(oxfmtConfig({}), { lineWidth: 80, jsdoc: { addDefaultToDescription: false } })
   const common = { strict: true, allowJs: true, checkJs: true, skipLibCheck: true, noEmit: true }
   assert.deepEqual(typescriptConfig({}), {

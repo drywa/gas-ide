@@ -34,7 +34,7 @@ const configs = async (): Promise<Configs> => {
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
-// `run` type-checks and formats into the console; `format` formats the active file in the editor.
+// `run` type-checks the project and marks the problems in the editor; `format` formats the active file.
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (!tab?.id || (command !== "run" && command !== "format")) return;
   try {
