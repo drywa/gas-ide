@@ -1,7 +1,8 @@
 // MAIN world: the only context that can see the page's Monaco instance. Answers snapshot requests from the isolated
 // content script synchronously, with JSON in the event detail (objects don't cross worlds reliably). Applies the
 // formatting edits content sends back, and with format on save holds Ctrl+S back until they're in. Shows the
-// type-check's problems as Monaco markers and, in live mode, asks content for a check after edits.
+// type-check's problems as Monaco markers and, in live mode, asks content for a check after edits. Puts the real file
+// names into Monaco's own widgets, which show the model names (file_1.js).
 import { isChecked, OWNER, type FileMarkers, type Marker } from "./markers.ts"
 import type { ExtensionConfig } from "./settings.ts"
 import {
@@ -15,7 +16,7 @@ import {
   type Apply,
   type Edit,
 } from "./shared.ts"
-import { buildSnapshot, formatExtensions, type SidebarEntry } from "./snapshot.ts"
+import { buildSnapshot, displayNames, formatExtensions, relabel, type SidebarEntry } from "./snapshot.ts"
 
 type Position = { lineNumber: number; column: number }
 type Operation = { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string }
@@ -132,13 +133,45 @@ const restore = (monaco: Monaco, model: Model) => {
   if (last && last.text === model.getValue()) monaco.editor.setModelMarkers?.(model, OWNER, last.markers)
 }
 
+// Where Monaco labels a file by its model's base name: the title of the F8 peek (and of other peeks), and the
+// related-information links in it and in the hover. Monaco's own class names, which aren't obfuscated.
+const WIDGETS = ".peekview-widget, .monaco-hover"
+const LABELS = ".peekview-title .filename, .marker-widget a.filename, .monaco-hover .marker-message a:not(.code-link)"
+/** The text last written per label, so a real name that looks like a model name (file_2.html) isn't renamed again. */
+const renamed = new WeakMap<Element, string>()
+
+/** Relabels the widgets as Monaco (re)renders them; the real names are read then, so renames are picked up. */
+const renameInWidgets = (monaco: Monaco) =>
+  new MutationObserver(records => {
+    const labels = new Set<HTMLElement>()
+    const collect = (root: Element) => {
+      if (root.matches(LABELS)) labels.add(root as HTMLElement)
+      root.querySelectorAll<HTMLElement>(LABELS).forEach(l => labels.add(l))
+    }
+    for (const { target, addedNodes } of records) {
+      const widget = (target instanceof Element ? target : target.parentElement)?.closest(WIDGETS)
+      if (widget) collect(widget)
+      addedNodes.forEach(n => n instanceof Element && collect(n))
+    }
+    const stale = [...labels].filter(l => renamed.get(l) !== l.textContent)
+    if (!stale.length) return
+    const names = displayNames(monaco.editor.getModels().map(m => m.uri.path), readSidebar())
+    for (const label of stale) {
+      const text = relabel(label.textContent ?? "", names)
+      if (text !== label.textContent) label.textContent = text
+      if (label.title) label.title = relabel(label.title, names)
+      renamed.set(label, text)
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true })
+
 let hooked: Monaco | undefined
-/** Watches the checked models for edits, once Monaco is there. Returns Monaco if it's found. */
+/** Watches the checked models for edits and relabels Monaco's widgets, once Monaco is there. Returns Monaco if found. */
 const hook = () => {
   if (hooked) return hooked
   const monaco = findMonaco()
   if (!monaco?.editor.onDidCreateModel) return monaco
   hooked = monaco
+  renameInWidgets(monaco)
   const watch = (model: Model) => isChecked({ language: model.getLanguageId() }) && model.onDidChangeContent(schedule)
   monaco.editor.getModels().forEach(watch)
   monaco.editor.onDidCreateModel(model => {

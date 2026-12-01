@@ -5,8 +5,26 @@ export type ModelInfo = { uri: string; path: string; language: string; text: str
 /** One row of the "Project files" sidebar: `data-res-id`, `aria-label` and `aria-selected` of its `li[role=option]`. */
 export type SidebarEntry = { id: string; name: string; selected: boolean }
 
+const baseOf = (path: string) => path.split("/").pop() ?? ""
+
 /** Monaco URIs are `file:///editor-1/<res-id>.<ext>` (e.g. file_1.js for Code.gs), so the res-id is the base name. */
-export const resIdOf = (path: string) => (path.split("/").pop() ?? "").replace(/\.[^.]*$/, "")
+export const resIdOf = (path: string) => baseOf(path).replace(/\.[^.]*$/, "")
+
+/** Model base name (file_1.js, what Monaco's own widgets show) -> real name, for the models the sidebar lists. */
+export const displayNames = (paths: string[], sidebar: SidebarEntry[]) => {
+  const names = new Map(sidebar.map(e => [e.id, e.name]))
+  return new Map(paths.flatMap(path => {
+    const name = names.get(resIdOf(path))
+    return name ? [[baseOf(path), name] as const] : []
+  }))
+}
+
+/**
+ * A Monaco widget label that starts with a model's base name or path (`file_1.js`, `file_1.js(3, 5): `,
+ * `/editor-1/file_1.js`) with the real name instead; other labels are returned as they are.
+ */
+export const relabel = (label: string, names: Map<string, string>) =>
+  label.replace(/^(?:[^(]*\/)?([^(/]+)/, (all, base: string) => names.get(base) ?? all)
 
 export const buildSnapshot = (models: ModelInfo[], sidebar: SidebarEntry[], editorUri?: string): Snapshot => {
   const names = new Map(sidebar.map(e => [e.id, e.name]))
@@ -15,7 +33,7 @@ export const buildSnapshot = (models: ModelInfo[], sidebar: SidebarEntry[], edit
     const id = resIdOf(path)
     const name = names.get(id)
     if (!name && sidebar.length) warnings.push(`no project file for model ${uri}`)
-    return { id, name: name || path.split("/").pop() || uri, uri, language, text, version }
+    return { id, name: name || baseOf(path) || uri, uri, language, text, version }
   })
   const dupes = files.map(f => f.name).filter((n, i, all) => all.indexOf(n) !== i)
   if (dupes.length) warnings.push(`duplicate file names (later ones overwrite earlier ones): ${dupes.join(", ")}`)

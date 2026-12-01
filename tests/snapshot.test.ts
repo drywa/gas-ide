@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { buildSnapshot, formatTarget, resIdOf, type ModelInfo, type SidebarEntry } from "../src/snapshot.ts"
+import { buildSnapshot, displayNames, formatTarget, relabel, resIdOf, type ModelInfo, type SidebarEntry } from "../src/snapshot.ts"
 
 // Shapes as seen on script.google.com: Monaco URIs use the sidebar's res-id, not the file name.
 const model = (id: string, ext: string, language: string): ModelInfo => ({
@@ -37,6 +37,18 @@ test("active comes from the editor, else the sidebar selection; a mismatch is wa
   const mismatch = buildSnapshot(models, sidebar("file_2"), models[0]?.uri)
   assert.equal(mismatch.active, models[0]?.uri)
   assert.match(mismatch.warnings[0] ?? "", /sidebar selects/)
+})
+
+test("Monaco widget labels get the real names; anything else is left alone", () => {
+  const names = displayNames(models.map(m => m.path), sidebar(""))
+  assert.deepEqual([...names], [["file_1.js", "Code.gs"], ["file_2.html", "index.html"]])
+  assert.equal(relabel("file_1.js", names), "Code.gs") // F8 peek title
+  assert.equal(relabel("file_2.html(3, 5): ", names), "index.html(3, 5): ") // related information
+  assert.equal(relabel("/editor-1/file_1.js", names), "Code.gs") // its tooltip
+  assert.equal(relabel("Code.gs", names), "Code.gs")
+  assert.equal(relabel("file_3.js(1, 1): ", names), "file_3.js(1, 1): ")
+  assert.equal(relabel("file_1.jsx", names), "file_1.jsx")
+  assert.deepEqual([...displayNames(models.map(m => m.path), [])], [])
 })
 
 test("formats the active file (script or HTML), and skips (no fallback) when it's unsupported or missing", () => {
