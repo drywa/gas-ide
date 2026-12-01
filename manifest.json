@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "gas-tool (spike)",
+  "version": "0.0.1",
+  "description": "Spike: tsrs type check + formatting of Apps Script files, logged to the page console.",
+  "minimum_chrome_version": "116",
+  "permissions": ["offscreen"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "gas-tool: check + format (logs to page console)" },
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+Shift+K" } }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://script.google.com/*"],
+      "js": ["injector.js"],
+      "world": "MAIN",
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://script.google.com/*"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
