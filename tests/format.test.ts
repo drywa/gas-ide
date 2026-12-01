@@ -41,6 +41,14 @@ test("settings reach the formatter, and leaving them out goes back to gaside's d
   assert.equal(format(text, "javascript"), 'const a = "x";\n[1].map((n) => n);\n')
 })
 
+test("JSDoc is formatted by default, without repeating [x=1] defaults in the description", () => {
+  const text = "/**\n * fetch rows\n * @param {{from: number, to?: number}} [range={from: 1}] which rows\n * @returns {Array<string>}\n */\nfunction rows(range) {}\n"
+  assert.equal(
+    format(text, "javascript"),
+    "/**\n * Fetch rows\n *\n * @param {{ from: number; to?: number }} [range={from: 1}] Which rows\n * @returns {string[]}\n */\nfunction rows(range) {}\n",
+  )
+})
+
 test("settings oxfmt reports as invalid fail the format instead of being ignored", () => {
   assert.throws(() => format("let a", "javascript", { lineWidth: 80, semicolons: "sometimes" }), /invalid oxfmt settings: semicolons/)
   assert.equal(format("let  a", "javascript"), "let a;\n")

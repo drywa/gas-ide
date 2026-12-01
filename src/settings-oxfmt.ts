@@ -137,7 +137,12 @@ export const oxfmt: Section = {
             "JSDoc comments). auto: when its language is identified.",
           { default: "auto" },
         ),
-        bool("jsdoc", "Enable JSDoc comment formatting. The options below refine it."),
+        bool(
+          "jsdoc",
+          "Enable JSDoc comment formatting. The options below refine it. gaside turns it on, since JSDoc is where " +
+            "the types of .gs files live (oxfmt's own default is off).",
+          { preset: true },
+        ),
         ...sub("jsdoc", [
           bool("capitalizeDescriptions", "Capitalize the first letter of tag descriptions.", { default: true }),
           oneOf(
@@ -151,7 +156,12 @@ export const oxfmt: Section = {
           bool("separateReturnsFromParam", "Add a blank line between the last @param and @returns."),
           bool("bracketSpacing", "Add spaces inside JSDoc type braces."),
           bool("descriptionWithDot", "Add a trailing dot to descriptions."),
-          bool("addDefaultToDescription", "Append default values to @param descriptions.", { default: true }),
+          bool(
+            "addDefaultToDescription",
+            "Append default values to @param descriptions. gaside turns it off: [x=1] already states the default, so " +
+              "the description would only repeat it.",
+            { default: true, preset: false },
+          ),
           bool("preferCodeFences", "Use fenced code blocks for code without a language tag."),
           oneOf(
             "lineWrappingStyle",

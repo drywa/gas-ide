@@ -19,7 +19,7 @@ test("every field has a unique id, docs, and a default among its values", () => 
 
 test("unset settings give gaside's defaults", () => {
   assert.deepEqual(extensionConfig({}), { formatOnSave: false })
-  assert.deepEqual(oxfmtConfig({}), { lineWidth: 80 })
+  assert.deepEqual(oxfmtConfig({}), { lineWidth: 80, jsdoc: { addDefaultToDescription: false } })
   const common = { strict: true, allowJs: true, checkJs: true, skipLibCheck: true, noEmit: true }
   assert.deepEqual(typescriptConfig({}), {
     gs: { ...common, target: "es2020", lib: ["es2020"], types: ["google-apps-script"] },
@@ -29,13 +29,18 @@ test("unset settings give gaside's defaults", () => {
 })
 
 test("oxfmt sub-options become the object form only while their option is on", () => {
-  assert.deepEqual(oxfmtConfig({ "jsdoc.capitalizeDescriptions": false }), { lineWidth: 80 })
-  assert.deepEqual(oxfmtConfig({ jsdoc: true }), { lineWidth: 80, jsdoc: true })
-  assert.deepEqual(oxfmtConfig({ jsdoc: true, "jsdoc.capitalizeDescriptions": false }), { lineWidth: 80, jsdoc: { capitalizeDescriptions: false } })
+  // jsdoc is on by gaside's preset, along with its own sub-option preset; turned off, the sub-options are dropped.
+  assert.deepEqual(oxfmtConfig({ "jsdoc.capitalizeDescriptions": false }), {
+    lineWidth: 80,
+    jsdoc: { capitalizeDescriptions: false, addDefaultToDescription: false },
+  })
+  assert.deepEqual(oxfmtConfig({ jsdoc: false, "jsdoc.capitalizeDescriptions": false }), { lineWidth: 80, jsdoc: false })
+  assert.deepEqual(oxfmtConfig({ sortImports: true }), { lineWidth: 80, jsdoc: { addDefaultToDescription: false }, sortImports: true })
   // sortPackageJson is on by default, so a sub-option alone turns it into an object; turned off, it's just false.
-  assert.deepEqual(oxfmtConfig({ "sortPackageJson.sortScripts": true }), { lineWidth: 80, sortPackageJson: { sortScripts: true } })
-  assert.deepEqual(oxfmtConfig({ sortPackageJson: false, "sortPackageJson.sortScripts": true }), { lineWidth: 80, sortPackageJson: false })
-  assert.deepEqual(oxfmtConfig({ lineWidth: 120, "javascript.enabled": false }), { lineWidth: 120, "javascript.enabled": false })
+  const jsdoc = { addDefaultToDescription: false }
+  assert.deepEqual(oxfmtConfig({ "sortPackageJson.sortScripts": true }), { lineWidth: 80, jsdoc, sortPackageJson: { sortScripts: true } })
+  assert.deepEqual(oxfmtConfig({ sortPackageJson: false, "sortPackageJson.sortScripts": true }), { lineWidth: 80, jsdoc, sortPackageJson: false })
+  assert.deepEqual(oxfmtConfig({ lineWidth: 120, "javascript.enabled": false }), { lineWidth: 120, jsdoc, "javascript.enabled": false })
 })
 
 test("shared TypeScript options reach both programs, per-program ones only theirs", () => {
