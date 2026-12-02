@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { buildSnapshot, displayNames, formatTarget, relabel, resIdOf, type ModelInfo, type SidebarEntry } from "../src/snapshot.ts"
+import { buildSnapshot, displayNames, formatTarget, hideFolder, modelFolders, relabel, resIdOf, type ModelInfo, type SidebarEntry } from "../src/snapshot.ts"
 
 // Shapes as seen on script.google.com: Monaco URIs use the sidebar's res-id, not the file name.
 const model = (id: string, ext: string, language: string): ModelInfo => ({
@@ -49,6 +49,14 @@ test("Monaco widget labels get the real names; anything else is left alone", () 
   assert.equal(relabel("file_3.js(1, 1): ", names), "file_3.js(1, 1): ")
   assert.equal(relabel("file_1.jsx", names), "file_1.jsx")
   assert.deepEqual([...displayNames(models.map(m => m.path), [])], [])
+})
+
+test("model folders are hidden from Monaco widget labels; other text in their place is kept", () => {
+  const folders = modelFolders(models.map(m => m.path))
+  assert.deepEqual([...folders], ["/editor-1"])
+  assert.equal(hideFolder("/editor-1", folders), "")
+  assert.equal(hideFolder("\\editor-1", folders), "") // Windows
+  assert.equal(hideFolder("1 of 3 problems", folders), "1 of 3 problems") // F8's title
 })
 
 test("formats the active file (script or HTML), and skips (no fallback) when it's unsupported or missing", () => {

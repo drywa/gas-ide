@@ -16,7 +16,7 @@ import {
   type Apply,
   type Edit,
 } from "./shared.ts"
-import { buildSnapshot, displayNames, formatExtensions, relabel, resIdOf, type SidebarEntry } from "./snapshot.ts"
+import { buildSnapshot, displayNames, formatExtensions, hideFolder, modelFolders, relabel, resIdOf, type SidebarEntry } from "./snapshot.ts"
 
 type Position = { lineNumber: number; column: number }
 type Range = { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }
@@ -146,10 +146,21 @@ const restore = (monaco: Monaco, model: Model) => {
   if (last && last.text === model.getValue()) monaco.editor.setModelMarkers?.(model, OWNER, last.markers)
 }
 
-// Where Monaco labels a file by its model's base name: the title of the F8 peek (and of other peeks), and the
-// related-information links in it and in the hover. Monaco's own class names, which aren't obfuscated.
+// Where Monaco labels a file by its model's base name: the title of the F8 peek (and of other peeks), the file rows
+// of the references peek, and the related-information links in the F8 peek and the hover. Monaco's own class names,
+// which aren't obfuscated. A row's name is its highlighted label's span, which Monaco renders into again when the
+// row is reused for another file; replacing the text of its parent would leave that span detached.
 const WIDGETS = ".peekview-widget, .monaco-hover"
-const LABELS = ".peekview-title .filename, .marker-widget a.filename, .monaco-hover .marker-message a:not(.code-link)"
+const LABELS = [
+  ".peekview-title .filename",
+  ".reference-file .monaco-highlighted-label",
+  ".marker-widget a.filename",
+  ".monaco-hover .marker-message a:not(.code-link)",
+].join(", ")
+// Where Monaco shows the model's folder (/editor-1) after the file name: the references peek's title and file rows.
+// The title's slot holds other text in other peeks (F8's "1 of 3 problems"), so only model folders are hidden.
+const FOLDERS = ".peekview-title .dirname, .reference-file .label-description"
+const REWRITTEN = `${LABELS}, ${FOLDERS}`
 /** The text last written per label, so a real name that looks like a model name (file_2.html) isn't renamed again. */
 const renamed = new WeakMap<Element, string>()
 
@@ -158,8 +169,8 @@ const renameInWidgets = (monaco: Monaco) =>
   new MutationObserver(records => {
     const labels = new Set<HTMLElement>()
     const collect = (root: Element) => {
-      if (root.matches(LABELS)) labels.add(root as HTMLElement)
-      root.querySelectorAll<HTMLElement>(LABELS).forEach(l => labels.add(l))
+      if (root.matches(REWRITTEN)) labels.add(root as HTMLElement)
+      root.querySelectorAll<HTMLElement>(REWRITTEN).forEach(l => labels.add(l))
     }
     for (const { target, addedNodes } of records) {
       const widget = (target instanceof Element ? target : target.parentElement)?.closest(WIDGETS)
@@ -168,10 +179,13 @@ const renameInWidgets = (monaco: Monaco) =>
     }
     const stale = [...labels].filter(l => renamed.get(l) !== l.textContent)
     if (!stale.length) return
-    const names = displayNames(monaco.editor.getModels().map(m => m.uri.path), readSidebar())
+    const paths = monaco.editor.getModels().map(m => m.uri.path)
+    const names = displayNames(paths, readSidebar())
+    const folders = modelFolders(paths)
     for (const label of stale) {
-      const text = relabel(label.textContent ?? "", names)
-      if (text !== label.textContent) label.textContent = text
+      const was = label.textContent ?? ""
+      const text = label.matches(FOLDERS) ? hideFolder(was, folders) : relabel(was, names)
+      if (text !== was) label.textContent = text
       if (label.title) label.title = relabel(label.title, names)
       renamed.set(label, text)
     }

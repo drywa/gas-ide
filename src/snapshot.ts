@@ -26,6 +26,12 @@ export const displayNames = (paths: string[], sidebar: SidebarEntry[]) => {
 export const relabel = (label: string, names: Map<string, string>) =>
   label.replace(/^(?:[^(]*\/)?([^(/]+)/, (all, base: string) => names.get(base) ?? all)
 
+/** The folders of the models' paths (/editor-1): the page's own, not the project's. */
+export const modelFolders = (paths: string[]) => new Set(paths.map(p => p.slice(0, p.lastIndexOf("/"))))
+
+/** A Monaco widget's folder label, empty if it's a model folder; on Windows Monaco shows it with backslashes. */
+export const hideFolder = (label: string, folders: Set<string>) => (folders.has(label.replaceAll("\\", "/")) ? "" : label)
+
 export const buildSnapshot = (models: ModelInfo[], sidebar: SidebarEntry[], editorUri?: string): Snapshot => {
   const names = new Map(sidebar.map(e => [e.id, e.name]))
   const warnings = sidebar.length ? [] : ["project file list not found in the page; using Monaco model names"]
