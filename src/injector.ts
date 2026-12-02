@@ -2,7 +2,7 @@
 // content script synchronously, with JSON in the event detail (objects don't cross worlds reliably). Applies the
 // formatting edits content sends back, and with format on save holds Ctrl+S back until they're in. Shows the
 // type-check's problems as Monaco markers and, in live mode, asks content for a check after edits. Puts the real file
-// names into Monaco's own widgets, which show the model names (file_1.js).
+// names into Monaco's own widgets, which show the model names (file_1.js), and lets them open other files.
 import { isChecked, OWNER, type FileMarkers, type Marker } from "./markers.ts"
 import type { ExtensionConfig } from "./settings.ts"
 import {
@@ -16,10 +16,11 @@ import {
   type Apply,
   type Edit,
 } from "./shared.ts"
-import { buildSnapshot, displayNames, formatExtensions, relabel, type SidebarEntry } from "./snapshot.ts"
+import { buildSnapshot, displayNames, formatExtensions, relabel, resIdOf, type SidebarEntry } from "./snapshot.ts"
 
 type Position = { lineNumber: number; column: number }
-type Operation = { range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }; text: string }
+type Range = { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }
+type Operation = { range: Range; text: string }
 type Uri = { path: string; toString(): string }
 type Model = {
   uri: Uri
@@ -30,14 +31,24 @@ type Model = {
   pushEditOperations(selections: [], operations: Operation[], cursor: () => null): unknown
   onDidChangeContent(listener: () => void): unknown
 }
-type Editor = { getModel(): Model | null; executeEdits(source: string, operations: Operation[]): boolean; pushUndoStop(): boolean }
+type Editor = {
+  getModel(): Model | null
+  executeEdits(source: string, operations: Operation[]): boolean
+  pushUndoStop(): boolean
+  setSelection(range: Range): void
+  revealRangeInCenter(range: Range, scrollType?: number): void
+  focus(): void
+  getDomNode(): HTMLElement | null
+}
 type MarkerData = Omit<Marker, "relatedInformation"> & { relatedInformation?: (Omit<NonNullable<Marker["relatedInformation"]>[number], "resource"> & { resource: Uri })[] }
+type EditorOpener = { openCodeEditor(source: Editor, resource: Uri, at?: Range | Position): boolean | Promise<boolean> }
 type Monaco = {
   editor: {
     getModels(): Model[]
     getEditors?(): Editor[]
     setModelMarkers?(model: Model, owner: string, markers: MarkerData[]): void
     onDidCreateModel?(listener: (model: Model) => void): unknown
+    registerEditorOpener?(opener: EditorOpener): unknown
   }
 }
 
@@ -60,8 +71,10 @@ const activeModel = (monaco: Monaco) => monaco.editor.getEditors?.().map(e => e.
 
 // `role=option` skips the inner menu button, which carries the same data-res-id. Class names are obfuscated, so
 // only the ARIA and data attributes are relied on.
+const sidebarEntries = () => [...document.querySelectorAll<HTMLElement>('[role="option"][data-res-id]')]
+
 const readSidebar = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="option"][data-res-id]')].map(
+  sidebarEntries().map(
     (el): SidebarEntry => ({
       id: el.dataset.resId ?? "",
       name: el.getAttribute("aria-label") ?? "",
@@ -164,14 +177,100 @@ const renameInWidgets = (monaco: Monaco) =>
     }
   }).observe(document.documentElement, { childList: true, subtree: true })
 
+const OPEN_TIMEOUT_MS = 1500
+/** monaco.editor.ScrollType.Immediate */
+const IMMEDIATE = 1
+
+const waitFor = <T>(get: () => T | undefined, ms: number) =>
+  new Promise<T | undefined>(resolve => {
+    const until = Date.now() + ms
+    const poll = () => {
+      const value = get()
+      if (value || Date.now() > until) resolve(value)
+      else setTimeout(poll, 50)
+    }
+    poll()
+  })
+
+const isVisible = (editor: Editor) => !!editor.getDomNode()?.getClientRects().length
+const resIdIn = (editor: Editor) => {
+  const model = editor.getModel()
+  return model && resIdOf(model.uri.path)
+}
+/** A visible editor showing project file `id`, preferring `source`. By res-id, in case the page opens a new model. */
+const editorFor = (monaco: Monaco, source: Editor, id: string) =>
+  [source, ...(monaco.editor.getEditors?.() ?? [])].find(e => resIdIn(e) === id && isVisible(e))
+
+/** What a real click on the entry would hit: its name, not the menu button inside it. */
+const hitTarget = (entry: HTMLElement) => {
+  entry.scrollIntoView({ block: "nearest" })
+  const r = entry.getBoundingClientRect()
+  const clientY = r.top + r.height / 2
+  for (const clientX of [r.left + r.width / 4, r.left + r.width / 2]) {
+    const hit = document.elementFromPoint(clientX, clientY)
+    const control = hit?.closest('button, [role="button"], [aria-haspopup]')
+    if (hit && entry.contains(hit) && !(control && control !== entry && entry.contains(control))) return { target: hit, clientX, clientY }
+  }
+  return { target: entry, clientX: r.left + r.width / 4, clientY }
+}
+
+/** Every event of a real left click, in order, since the page may pick the file on any of them. */
+const press = (entry: HTMLElement) => {
+  const { target, clientX, clientY } = hitTarget(entry)
+  const send = (type: string) => {
+    const init = { bubbles: true, cancelable: true, composed: true, view: window, clientX, clientY, button: 0, buttons: type.endsWith("down") ? 1 : 0 }
+    target.dispatchEvent(type.startsWith("pointer") ? new PointerEvent(type, { ...init, pointerId: 1, pointerType: "mouse", isPrimary: true }) : new MouseEvent(type, init))
+  }
+  for (const type of ["pointerover", "mouseover", "pointermove", "mousemove", "pointerdown", "mousedown"]) send(type)
+  const focusable = target.closest<HTMLElement>("[tabindex]") ?? entry // what mousedown's default action focuses
+  focusable.focus()
+  for (const type of ["pointerup", "mouseup", "click"]) send(type)
+}
+
+const toRange = (at: Range | Position): Range =>
+  "endLineNumber" in at ? at : { startLineNumber: at.lineNumber, startColumn: at.column, endLineNumber: at.lineNumber, endColumn: at.column }
+
+/**
+ * Go to Definition, F8 and related-information links into another file. Monaco only moves within the open model
+ * itself and leaves other models to the page, which doesn't handle them; so the file is clicked in the sidebar, then
+ * the cursor is put there. Handled only when `source` ends up showing it, since Monaco carries on in `source` (F8
+ * shows the problem's peek in it).
+ */
+const openOtherFiles = (monaco: Monaco) =>
+  monaco.editor.registerEditorOpener
+    ? monaco.editor.registerEditorOpener({
+        async openCodeEditor(source, resource, at) {
+          const uri = resource.toString()
+          if (source.getModel()?.uri.toString() === uri || !monaco.editor.getModels().some(m => m.uri.toString() === uri)) return false
+          const id = resIdOf(resource.path)
+          const entry = sidebarEntries().find(el => el.dataset.resId === id)
+          if (!entry) return false
+          press(entry)
+          const editor = await waitFor(() => editorFor(monaco, source, id), OPEN_TIMEOUT_MS)
+          if (!editor) {
+            console.warn(`[gaside] clicked ${entry.getAttribute("aria-label")} in the sidebar, but the editor didn't switch to it`)
+            return false
+          }
+          if (at) {
+            const range = toRange(at)
+            editor.setSelection(range)
+            editor.revealRangeInCenter(range, IMMEDIATE)
+          }
+          editor.focus()
+          return editor === source
+        },
+      })
+    : console.warn("[gaside] this Monaco can't open other files, so Go to Definition stays within the file")
+
 let hooked: Monaco | undefined
-/** Watches the checked models for edits and relabels Monaco's widgets, once Monaco is there. Returns Monaco if found. */
+/** Watches the checked models for edits, relabels Monaco's widgets and opens other files, once Monaco is there. */
 const hook = () => {
   if (hooked) return hooked
   const monaco = findMonaco()
   if (!monaco?.editor.onDidCreateModel) return monaco
   hooked = monaco
   renameInWidgets(monaco)
+  openOtherFiles(monaco)
   const watch = (model: Model) => isChecked({ language: model.getLanguageId() }) && model.onDidChangeContent(schedule)
   monaco.editor.getModels().forEach(watch)
   monaco.editor.onDidCreateModel(model => {
