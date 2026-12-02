@@ -104,7 +104,7 @@ document.addEventListener(REQUEST_EVENT, () => {
 const applyEdits = (monaco: Monaco, uri: string, original: string | undefined, edits: Edit[]) => {
   const model = monaco.editor.getModels().find(m => m.uri.toString() === uri)
   if (!model || model.getValue() !== original)
-    return console.warn("[gaside] the file changed while it was being formatted, so the formatting wasn't applied")
+    return console.warn("[gas-ide] the file changed while it was being formatted, so the formatting wasn't applied")
   const operations = edits.map(({ offset, length, text }) => {
     const start = model.getPositionAt(offset)
     const end = model.getPositionAt(offset + length)
@@ -114,7 +114,7 @@ const applyEdits = (monaco: Monaco, uri: string, original: string | undefined, e
   const editor = monaco.editor.getEditors?.().find(e => e.getModel() === model)
   if (!editor) return void model.pushEditOperations([], operations, () => null)
   editor.pushUndoStop()
-  editor.executeEdits("gaside", operations)
+  editor.executeEdits("gas-ide", operations)
   editor.pushUndoStop()
 }
 
@@ -138,7 +138,7 @@ const schedule = () => {
   timer = setTimeout(() => document.dispatchEvent(new CustomEvent(CHECK_EVENT)), config.checkDelay)
 }
 
-/** What gaside last showed per model URI, with the text it was for, to put back when the page recreates the model. */
+/** What gas-ide last showed per model URI, with the text it was for, to put back when the page recreates the model. */
 const shown = new Map<string, { text: string; markers: MarkerData[] }>()
 
 const restore = (monaco: Monaco, model: Model) => {
@@ -262,7 +262,7 @@ const openOtherFiles = (monaco: Monaco) =>
           press(entry)
           const editor = await waitFor(() => editorFor(monaco, source, id), OPEN_TIMEOUT_MS)
           if (!editor) {
-            console.warn(`[gaside] clicked ${entry.getAttribute("aria-label")} in the sidebar, but the editor didn't switch to it`)
+            console.warn(`[gas-ide] clicked ${entry.getAttribute("aria-label")} in the sidebar, but the editor didn't switch to it`)
             return false
           }
           if (at) {
@@ -274,7 +274,7 @@ const openOtherFiles = (monaco: Monaco) =>
           return editor === source
         },
       })
-    : console.warn("[gaside] this Monaco can't open other files, so Go to Definition stays within the file")
+    : console.warn("[gas-ide] this Monaco can't open other files, so Go to Definition stays within the file")
 
 let hooked: Monaco | undefined
 /** Watches the checked models for edits, relabels Monaco's widgets and opens other files, once Monaco is there. */
@@ -306,7 +306,7 @@ const poll = setInterval(() => {
 document.addEventListener(MARKERS_EVENT, e => {
   const files: FileMarkers[] = JSON.parse((e as CustomEvent<string>).detail)
   const monaco = hook()
-  if (!monaco?.editor.setModelMarkers) return console.warn("[gaside] this Monaco can't show markers")
+  if (!monaco?.editor.setModelMarkers) return console.warn("[gas-ide] this Monaco can't show markers")
   const models = new Map(monaco.editor.getModels().map(m => [m.uri.toString(), m]))
   for (const { uri, version, markers } of files) {
     const model = models.get(uri)
@@ -357,7 +357,7 @@ addEventListener(
     if (held) return // a save is already waiting for its formatting
     const id = ++saves
     const timer = setTimeout(() => {
-      console.warn(`[gaside] formatting took over ${SAVE_TIMEOUT_MS / 1000} s, saving without it`)
+      console.warn(`[gas-ide] formatting took over ${SAVE_TIMEOUT_MS / 1000} s, saving without it`)
       release(id)
     }, SAVE_TIMEOUT_MS)
     held = { id, event: e, target: e.composedPath()[0] ?? document, timer }

@@ -2,18 +2,18 @@ import type { Diagnostic } from "@tsrs/wasm";
 import type { TypescriptConfig } from "./settings-typescript.ts";
 
 /** Events between the MAIN-world injector and the isolated content script (same document, different worlds). */
-export const REQUEST_EVENT = "gaside:request";
-export const SNAPSHOT_EVENT = "gaside:snapshot";
+export const REQUEST_EVENT = "gas-ide:request";
+export const SNAPSHOT_EVENT = "gas-ide:snapshot";
 /** content -> injector: the extension settings the page side needs (`extensionConfig`). */
-export const SETTINGS_EVENT = "gaside:settings";
+export const SETTINGS_EVENT = "gas-ide:settings";
 /** injector -> content: Ctrl+S was held back to format first; `{ id }`. */
-export const SAVE_EVENT = "gaside:save";
+export const SAVE_EVENT = "gas-ide:save";
 /** content -> injector: `Apply`, the edits to make and, for a held-back save, its id to let it go ahead. */
-export const APPLY_EVENT = "gaside:apply";
+export const APPLY_EVENT = "gas-ide:apply";
 /** injector -> content: a file changed and the live-check delay is over; type-check the project. */
-export const CHECK_EVENT = "gaside:check";
+export const CHECK_EVENT = "gas-ide:check";
 /** content -> injector: `FileMarkers[]`, the problems to show in each checked file. */
-export const MARKERS_EVENT = "gaside:markers";
+export const MARKERS_EVENT = "gas-ide:markers";
 
 /** `id` is the sidebar's data-res-id (file_1); `name` is the real file name (Code.gs) when the sidebar was found. */
 export type GasFile = {

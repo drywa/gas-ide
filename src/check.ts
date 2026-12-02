@@ -49,7 +49,7 @@ const sources = (files: GasFile[]) =>
     return js ? [[pathOf(f), js]] : []
   })
 
-/** `config` is `typescriptConfig` of the settings: gaside's presets plus the user's options. */
+/** `config` is `typescriptConfig` of the settings: gas-ide's presets plus the user's options. */
 export const projectFiles = (files: GasFile[], types: Record<string, string>, { gs, html, watchOptions }: TypescriptConfig) => ({
   ...types,
   "/tsconfig.json": JSON.stringify({ compilerOptions: gs, include: ["src/**/*.js"], watchOptions }),

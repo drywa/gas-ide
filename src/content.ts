@@ -24,7 +24,7 @@ import {
 } from "./shared.ts";
 import { formatTarget } from "./snapshot.ts";
 
-const tag = "[gaside]";
+const tag = "[gas-ide]";
 
 const dispatch = (type: string, detail: unknown) =>
   document.dispatchEvent(
@@ -135,7 +135,7 @@ const check = async () => {
       if (config.debug) log(snapshot, result.value, performance.now() - start);
     } while (again);
   } catch (e) {
-    // Also "Extension context invalidated", after gaside is updated or reloaded under an open tab.
+    // Also "Extension context invalidated", after gas-ide is updated or reloaded under an open tab.
     console.error(tag, e);
   } finally {
     checking = false;
@@ -172,7 +172,7 @@ const formatActive = async (snapshot: Snapshot, save?: number) => {
       }
     }
   } catch (e) {
-    // Also "Extension context invalidated", after gaside is updated or reloaded under an open tab.
+    // Also "Extension context invalidated", after gas-ide is updated or reloaded under an open tab.
     console.error(tag, e);
   }
   dispatch(APPLY_EVENT, {

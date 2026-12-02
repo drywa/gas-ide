@@ -1,12 +1,21 @@
 {
   "manifest_version": 3,
-  "name": "gaside",
-  "version": "0.0.1",
+  "name": "gas-ide",
+  "version": "0.2.0",
   "description": "In browser type-checking, and formatting of Google Apps Script files.",
+  "icons": {
+    "16": "icon.png",
+    "32": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
   "minimum_chrome_version": "116",
   "permissions": ["offscreen", "storage"],
   "background": { "service_worker": "background.js" },
-  "action": { "default_title": "Open gaside settings" },
+  "action": {
+    "default_icon": "icon.png",
+    "default_title": "Open gas-ide settings"
+  },
   "options_ui": { "page": "options.html", "open_in_tab": true },
   "commands": {
     "run": {
@@ -17,7 +26,7 @@
       "suggested_key": { "default": "Alt+Shift+F" },
       "description": "Format the active file"
     },
-    "_execute_action": { "description": "Open gaside settings" }
+    "_execute_action": { "description": "Open gas-ide settings" }
   },
   "content_scripts": [
     {

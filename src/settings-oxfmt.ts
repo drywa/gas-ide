@@ -4,7 +4,7 @@ import { bool, explicit, fieldsOf, json, list, num, oneOf, type Field, type Sect
 const onlyFor = (what: string) =>
   `Apps Script projects only have .gs, .html and appsscript.json files, so this only affects ${what} and does nothing here.`
 const NO_JSX = "Apps Script doesn't support JSX, so this has no effect."
-const NO_TAILWIND = "Oxc only implements Tailwind CSS class sorting in JS, which the wasm build gaside runs can't use, so this has no effect."
+const NO_TAILWIND = "Oxc only implements Tailwind CSS class sorting in JS, which the wasm build gas-ide runs can't use, so this has no effect."
 
 /** A sub-option of `parent`'s object form (`"jsdoc": { "capitalizeDescriptions": false }`). */
 const sub = (parent: string, fields: Field[]) => fields.map(f => ({ ...f, id: `${parent}.${f.key}`, parent }))
@@ -23,7 +23,7 @@ export const oxfmt: Section = {
         num(
           "lineWidth",
           "How many characters can be written on a single line. Oxc supports 1 to 320, and other values use the default. " +
-            "gaside uses 80 (Prettier's width) unless set; oxfmt's own default is 100.",
+            "gas-ide uses 80 (Prettier's width) unless set; oxfmt's own default is 100.",
           { default: 100, preset: 80, min: 1, max: 320 },
         ),
         num("indentWidth", "The number of characters for an indent. Oxc supports 0 to 24, and other values use the default.", {
@@ -34,7 +34,7 @@ export const oxfmt: Section = {
         oneOf("indentStyle", ["space", "tab"], "Whether to use tabs or spaces.", { default: "space" }),
         oneOf("lineEnding", ["lf", "crlf", "cr"], "The kind of line ending.", {
           default: "lf",
-          warning: "The Apps Script editor keeps LF line endings and converts what gaside writes back to them, so this has no effect.",
+          warning: "The Apps Script editor keeps LF line endings and converts what gas-ide writes back to them, so this has no effect.",
         }),
         bool("insertFinalNewline", "Whether to end files with a newline.", { default: true }),
       ],
@@ -139,7 +139,7 @@ export const oxfmt: Section = {
         ),
         bool(
           "jsdoc",
-          "Enable JSDoc comment formatting. The options below refine it. gaside turns it on, since JSDoc is where " +
+          "Enable JSDoc comment formatting. The options below refine it. gas-ide turns it on, since JSDoc is where " +
             "the types of .gs files live (oxfmt's own default is off).",
           { preset: true },
         ),
@@ -158,7 +158,7 @@ export const oxfmt: Section = {
           bool("descriptionWithDot", "Add a trailing dot to descriptions."),
           bool(
             "addDefaultToDescription",
-            "Append default values to @param descriptions. gaside turns it off: [x=1] already states the default, so " +
+            "Append default values to @param descriptions. gas-ide turns it off: [x=1] already states the default, so " +
               "the description would only repeat it.",
             { default: true, preset: false },
           ),
@@ -267,7 +267,7 @@ export const oxfmt: Section = {
   ],
 }
 
-/** The plugin config: what gaside or the user set; a sub-option set while its parent is on turns it into the object form. */
+/** The plugin config: what gas-ide or the user set; a sub-option set while its parent is on turns it into the object form. */
 export const oxfmtConfig = (values: Values): Record<string, unknown> => {
   const fields = fieldsOf(oxfmt)
   return Object.fromEntries(

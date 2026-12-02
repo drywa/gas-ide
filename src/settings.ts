@@ -19,9 +19,9 @@ export type Field = {
   default?: unknown
   /** The tool's own default, when it depends on other options. */
   defaultText?: string
-  /** What gaside passes when the user hasn't set it; takes the place of `default`. */
+  /** What gas-ide passes when the user hasn't set it; takes the place of `default`. */
   preset?: unknown
-  /** Shown before the first change: the option makes no sense (or breaks things) in gaside. */
+  /** Shown before the first change: the option makes no sense (or breaks things) in gas-ide. */
   warning?: string
   min?: number
   max?: number
@@ -30,7 +30,7 @@ export type Field = {
   /** Where a TypeScript option goes: both programs' compilerOptions (unset), one program's, watchOptions, or tsrs. */
   scope?: "gs" | "html" | "watch" | "tsrs"
 }
-/** `collapsed`: nothing in it is worth changing in gaside, so the options page folds it away. */
+/** `collapsed`: nothing in it is worth changing in gas-ide, so the options page folds it away. */
 export type Group = { title: string; doc?: string; collapsed?: boolean; fields: Field[] }
 export type Section = {
   id: SectionId
@@ -57,9 +57,9 @@ export const oneOf = (key: string, values: readonly string[], doc: string, optio
   field("enum")(key, doc, { values, ...options })
 
 export const fieldsOf = (section: Section) => section.groups.flatMap(g => g.fields)
-/** The value the tool gets: the user's, else gaside's preset, else the tool's default (undefined if conditional). */
+/** The value the tool gets: the user's, else gas-ide's preset, else the tool's default (undefined if conditional). */
 export const effective = (f: Field, values: Values) => values[f.id] ?? f.preset ?? f.default
-/** The options the user or gaside set, as `{ key: value }`; everything else is left to the tool. */
+/** The options the user or gas-ide set, as `{ key: value }`; everything else is left to the tool. */
 export const explicit = (fields: Field[], values: Values) =>
   Object.fromEntries(fields.flatMap(f => (values[f.id] ?? f.preset) === undefined ? [] : [[f.key, values[f.id] ?? f.preset]]))
 
@@ -89,15 +89,15 @@ const checkDelay = num(
 
 const debug = bool(
   "debug",
-  "Log what gaside does to the page's developer console: the project files it read, type-check timings and " +
+  "Log what gas-ide does to the page's developer console: the project files it read, type-check timings and " +
     "diagnostics, and formatting results. Errors are logged either way.",
   { label: "Log to the console" },
 )
 
 export const extension: Section = {
   id: "extension",
-  title: "gaside",
-  doc: "How gaside behaves in the Apps Script editor.",
+  title: "gas-ide",
+  doc: "How gas-ide behaves in the Apps Script editor.",
   groups: [
     { title: "Editor", fields: [check, checkDelay, formatOnSave] },
     { title: "Debugging", fields: [debug] },

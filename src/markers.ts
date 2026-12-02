@@ -3,7 +3,7 @@ import type { Diagnostic } from "@tsrs/wasm"
 import { pathOf } from "./check.ts"
 import type { GasFile } from "./shared.ts"
 
-export const OWNER = "gaside"
+export const OWNER = "gas-ide"
 
 /** monaco.MarkerSeverity by tsrs category (warning, error, suggestion, message); the values are fixed in Monaco's API. */
 const SEVERITY = { 0: 4, 1: 8, 2: 1, 3: 2 } as const
@@ -22,7 +22,7 @@ export type Marker = Range & {
   tags?: number[]
   relatedInformation?: Related[]
 }
-/** `markers` replaces whatever gaside showed in that file before, so [] clears it. */
+/** `markers` replaces whatever gas-ide showed in that file before, so [] clears it. */
 export type FileMarkers = { uri: string; version?: number; markers: Marker[] }
 
 /** The languages check.ts type-checks: .gs files and pages' inline scripts. */

@@ -35,7 +35,7 @@ test("recovers after a stack overflow poisons the wasm instance", () => {
   assert.equal(fresh("let  a=1", "javascript"), "let a = 1;\n")
 })
 
-test("settings reach the formatter, and leaving them out goes back to gaside's defaults", () => {
+test("settings reach the formatter, and leaving them out goes back to gas-ide's defaults", () => {
   const text = "const a = \"x\"; [1].map((n) => n)"
   assert.equal(format(text, "javascript", { lineWidth: 80, quoteStyle: "single", semicolons: "asNeeded", arrowParentheses: "asNeeded" }), "const a = 'x'\n;[1].map(n => n)\n")
   assert.equal(format(text, "javascript"), 'const a = "x";\n[1].map((n) => n);\n')

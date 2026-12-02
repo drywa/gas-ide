@@ -17,7 +17,7 @@ test("every field has a unique id, docs, and a default among its values", () => 
   }
 })
 
-test("unset settings give gaside's defaults", () => {
+test("unset settings give gas-ide's defaults", () => {
   assert.deepEqual(extensionConfig({}), { formatOnSave: false, check: "live", checkDelay: 500, debug: false })
   assert.deepEqual(extensionConfig({ check: "manual", checkDelay: 2000 }), { formatOnSave: false, check: "manual", checkDelay: 2000, debug: false })
   assert.deepEqual(oxfmtConfig({}), { lineWidth: 80, jsdoc: { addDefaultToDescription: false } })
@@ -30,7 +30,7 @@ test("unset settings give gaside's defaults", () => {
 })
 
 test("oxfmt sub-options become the object form only while their option is on", () => {
-  // jsdoc is on by gaside's preset, along with its own sub-option preset; turned off, the sub-options are dropped.
+  // jsdoc is on by gas-ide's preset, along with its own sub-option preset; turned off, the sub-options are dropped.
   assert.deepEqual(oxfmtConfig({ "jsdoc.capitalizeDescriptions": false }), {
     lineWidth: 80,
     jsdoc: { capitalizeDescriptions: false, addDefaultToDescription: false },

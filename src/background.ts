@@ -39,10 +39,10 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
   if (!tab?.id || (command !== "run" && command !== "format")) return;
   try {
     const answer = await chrome.tabs.sendMessage(tab.id, { type: command });
-    console.log(`[gaside] ${command} started`, answer);
+    console.log(`[gas-ide] ${command} started`, answer);
   } catch (e) {
     console.warn(
-      "[gaside] no frame with Monaco answered (not script.google.com, or reload the tab after installing)",
+      "[gas-ide] no frame with Monaco answered (not script.google.com, or reload the tab after installing)",
       e,
     );
   }

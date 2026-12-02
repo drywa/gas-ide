@@ -25,12 +25,12 @@ const previews = new Map<string, HTMLElement>()
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const show = (v: unknown) =>
   typeof v === "string" ? v : Array.isArray(v) && v.length && v.every(i => typeof i === "string") ? v.join(", ") : JSON.stringify(v)
-/** What applies when the user hasn't set it: gaside's preset, else the tool's default. */
+/** What applies when the user hasn't set it: gas-ide's preset, else the tool's default. */
 const fallback = (f: Field) => f.preset ?? f.default
 const defaultText = (section: Section, f: Field) => {
   const own = f.default !== undefined ? show(f.default) : f.defaultText
   if (f.preset === undefined || same(f.preset, f.default)) return `Default: ${own ?? "unset"}`
-  return `Default: ${show(f.preset)}, set by gaside${own ? ` (${section.title}'s own default: ${own})` : ""}`
+  return `Default: ${show(f.preset)}, set by gas-ide${own ? ` (${section.title}'s own default: ${own})` : ""}`
 }
 
 type Read = { value: unknown } | { error: string }
@@ -195,7 +195,7 @@ const shortcuts = () => {
   const load = async () =>
     list.replaceChildren(
       ...(await chrome.commands.getAll()).flatMap(c => [
-        h("dt", {}, c.name === "_execute_action" ? "Open gaside settings" : c.description || c.name || ""),
+        h("dt", {}, c.name === "_execute_action" ? "Open gas-ide settings" : c.description || c.name || ""),
         h("dd", {}, c.shortcut ? h("kbd", {}, c.shortcut) : h("span", { className: "note" }, "not set")),
       ]),
     )

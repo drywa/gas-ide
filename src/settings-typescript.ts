@@ -1,4 +1,4 @@
-// TypeScript's compiler and watch options (from `tsc --all` of TypeScript 7.0.2), plus tsrs's own. gaside runs two
+// TypeScript's compiler and watch options (from `tsc --all` of TypeScript 7.0.2), plus tsrs's own. gas-ide runs two
 // programs: .gs files against Apps Script's server runtime, and pages' inline scripts against the browser. Both get
 // the shared options; target, lib, types and moduleDetection are set per program.
 import { bool, effective, explicit, fieldsOf, json, list, num, oneOf, str, type Field, type Section, type Values } from "./settings.ts"
@@ -23,13 +23,13 @@ esnext.typedarrays, decorators, decorators.legacy`.split(/[\s,/]+/)
 const TYPES = ["google-apps-script", "google.script.client-side"]
 
 const NO_MODULES = "Apps Script files are plain scripts sharing one global scope; they can't import anything, so this has no effect."
-const NO_EMIT = "gaside only type-checks (noEmit), so emit options have no effect."
-const NO_PROJECTS = "gaside checks one in-memory program at a time, with no project references or build cache, so this has no effect."
-const NO_OUTPUT = "gaside reads tsc's diagnostics, not what it prints, so this has no effect."
-const NO_FILES = "This writes into tsc's in-memory file system, which gaside throws away, so it has no effect."
-const EDITOR_ONLY = "Only the TypeScript language server uses this, and gaside doesn't run one, so it has no effect."
+const NO_EMIT = "gas-ide only type-checks (noEmit), so emit options have no effect."
+const NO_PROJECTS = "gas-ide checks one in-memory program at a time, with no project references or build cache, so this has no effect."
+const NO_OUTPUT = "gas-ide reads tsc's diagnostics, not what it prints, so this has no effect."
+const NO_FILES = "This writes into tsc's in-memory file system, which gas-ide throws away, so it has no effect."
+const EDITOR_ONLY = "Only the TypeScript language server uses this, and gas-ide doesn't run one, so it has no effect."
 const NO_JSX = "Apps Script doesn't support JSX, so this has no effect."
-const NO_WATCH = "gaside never runs tsc in watch mode, so this has no effect."
+const NO_WATCH = "gas-ide never runs tsc in watch mode, so this has no effect."
 const REMOVED = "TypeScript 7 removed this option, so setting it is a config error (TS5102)."
 const FALSE_REMOVED = `${NO_MODULES} TypeScript 7 also removed false, so turning it off is a config error (TS5108).`
 const STRICT = "true, unless strict is false"
@@ -146,7 +146,7 @@ export const typescript: Section = {
         "gs",
         { target: "es2020", lib: ["es2020"] },
         {
-          target: "es2020 is what gaside assumes Apps Script's V8 runtime supports; a newer target lets code type-check that fails when it runs.",
+          target: "es2020 is what gas-ide assumes Apps Script's V8 runtime supports; a newer target lets code type-check that fails when it runs.",
           lib: "Matches Apps Script's V8 runtime, which has no DOM; newer ES versions or dom let code type-check that fails when it runs.",
           moduleDetection:
             "Apps Script runs every .gs file in one global scope. force makes each file its own module, so functions " +
@@ -210,11 +210,11 @@ export const typescript: Section = {
         bool("allowJs", "Allow JavaScript files to be a part of your program. Use the 'checkJs' option to get errors from these files.", {
           defaultText: "false, unless checkJs is set",
           preset: true,
-          warning: "gaside checks .gs files and page scripts as .js files; without this there's nothing left to check.",
+          warning: "gas-ide checks .gs files and page scripts as .js files; without this there's nothing left to check.",
         }),
         bool("checkJs", "Enable error reporting in type-checked JavaScript files.", {
           preset: true,
-          warning: "Every file gaside checks is JavaScript; without this only syntax errors are reported.",
+          warning: "Every file gas-ide checks is JavaScript; without this only syntax errors are reported.",
         }),
         num("maxNodeModuleJsDepth", "Specify the maximum folder depth used for checking JavaScript files from 'node_modules'. Only applicable with 'allowJs'.", {
           default: 0,
@@ -229,7 +229,7 @@ export const typescript: Section = {
         bool("noErrorTruncation", "Disable truncating types in error messages."),
         bool("pretty", "Enable color and formatting in TypeScript's output to make compiler errors easier to read.", {
           default: true,
-          warning: "gaside asks tsc for JSON diagnostics, so terminal formatting has no effect.",
+          warning: "gas-ide asks tsc for JSON diagnostics, so terminal formatting has no effect.",
         }),
         bool("preserveWatchOutput", "Disable wiping the console in watch mode.", { warning: NO_WATCH }),
       ],
