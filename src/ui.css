@@ -1,0 +1,222 @@
+:host {
+  all: initial;
+  position: fixed;
+  right: 24px;
+  bottom: 16px;
+  /* Over the editor's text and scrollbars, under its suggestions, hovers and menus, and the page's dialogs. */
+  z-index: 30;
+  --bg: #fff;
+  --fg: #1f1f1f;
+  --muted: #5f6368;
+  --line: #dadce0;
+  --soft: #f1f3f4;
+  --accent: #1a73e8;
+  --ok: #188038;
+  --warn: #b06000;
+  --error: #c5221f;
+  font: 13px/1.4 "Google Sans", Roboto, system-ui, sans-serif;
+  color: var(--fg);
+}
+:host(.dark) {
+  --bg: #2d2e31;
+  --fg: #e8eaed;
+  --muted: #9aa0a6;
+  --line: #4a4d51;
+  --soft: #3c4043;
+  --accent: #8ab4f8;
+  --ok: #81c995;
+  --warn: #fdd663;
+  --error: #f28b82;
+}
+:host([hidden]),
+[hidden] {
+  display: none !important;
+}
+* {
+  box-sizing: border-box;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+  opacity: 0.9;
+}
+.bar:hover,
+.bar:focus-within {
+  opacity: 1;
+}
+button {
+  font: inherit;
+  color: inherit;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover {
+  background: var(--soft);
+}
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 2px;
+  background: var(--line);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.badge.ok {
+  color: var(--ok);
+}
+.badge.errors,
+.badge.error {
+  color: var(--error);
+}
+.badge.warnings {
+  color: var(--warn);
+}
+.badge.idle {
+  color: var(--muted);
+}
+.spinner {
+  display: none;
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.badge.running .spinner {
+  display: inline-block;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-right-color: currentColor;
+    opacity: 0.5;
+  }
+}
+.toast {
+  max-width: 380px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+}
+.toast:empty {
+  display: none;
+}
+.toast.error {
+  background: var(--error);
+}
+.menu {
+  width: 360px;
+  max-height: var(--menu-height, 480px);
+  overflow: auto;
+  padding: 10px 14px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+.menu header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.close {
+  padding: 2px 8px;
+  color: var(--muted);
+}
+h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+h3 {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  cursor: pointer;
+}
+input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+  margin: 0;
+}
+dd {
+  margin: 0;
+  text-align: right;
+}
+dt[title]:not([title=""]) {
+  text-decoration: underline dotted var(--muted);
+  cursor: help;
+}
+kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--soft);
+  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+.note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.links button {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { oxfmt, oxfmtConfig } from "../src/settings-oxfmt.ts"
 import { typescript, typescriptConfig } from "../src/settings-typescript.ts"
-import { extension, extensionConfig, fieldsOf } from "../src/settings.ts"
+import { extension, extensionConfig, fieldsOf, withValue } from "../src/settings.ts"
 
 test("every field has a unique id, docs, and a default among its values", () => {
   for (const section of [extension, oxfmt, typescript]) {
@@ -18,8 +18,9 @@ test("every field has a unique id, docs, and a default among its values", () => 
 })
 
 test("unset settings give gas-ide's defaults", () => {
-  assert.deepEqual(extensionConfig({}), { formatOnSave: false, check: "live", checkDelay: 500, debug: false })
-  assert.deepEqual(extensionConfig({ check: "manual", checkDelay: 2000 }), { formatOnSave: false, check: "manual", checkDelay: 2000, debug: false })
+  const config = { formatOnSave: false, check: "live", checkDelay: 500, toolbar: true, debug: false }
+  assert.deepEqual(extensionConfig({}), config)
+  assert.deepEqual(extensionConfig({ check: "manual", checkDelay: 2000, toolbar: false }), { ...config, check: "manual", checkDelay: 2000, toolbar: false })
   assert.deepEqual(oxfmtConfig({}), { lineWidth: 80, jsdoc: { addDefaultToDescription: false } })
   const common = { strict: true, allowJs: true, checkJs: true, skipLibCheck: true, noEmit: true }
   assert.deepEqual(typescriptConfig({}), {
@@ -27,6 +28,15 @@ test("unset settings give gas-ide's defaults", () => {
     html: { ...common, target: "es2022", lib: ["es2022", "dom", "dom.iterable"], types: ["google.script.client-side"], moduleDetection: "force" },
     fast: false,
   })
+})
+
+test("one setting changed from the toolbar or popup is stored only while it differs from its default", () => {
+  const field = (id: string) => fieldsOf(extension).find(f => f.id === id)!
+  assert.deepEqual(withValue({ debug: true }, field("formatOnSave"), true), { debug: true, formatOnSave: true })
+  assert.deepEqual(withValue({ debug: true, formatOnSave: true }, field("formatOnSave"), false), { debug: true })
+  assert.deepEqual(withValue({}, field("check"), "live"), {})
+  assert.deepEqual(withValue({}, field("toolbar"), false), { toolbar: false })
+  assert.deepEqual(withValue({ toolbar: false }, field("toolbar"), true), {})
 })
 
 test("oxfmt sub-options become the object form only while their option is on", () => {

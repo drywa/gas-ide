@@ -66,17 +66,18 @@ export const explicit = (fields: Field[], values: Values) =>
 const formatOnSave = bool(
   "formatOnSave",
   "Format the active file with oxfmt when you press Ctrl+S (⌘S on macOS), then save it. The formatting is one undo " +
-    "step. If formatting fails or takes longer than 5 seconds, the file is saved as it is and the reason is logged to " +
-    "the page console.",
+    "step. If formatting fails or takes longer than 5 seconds, the file is saved as it is and gas-ide says why. To " +
+    "format without saving, use the toolbar's Format button or the editor's right-click menu.",
   { label: "Format on save" },
 )
 
 const check = oneOf(
   "check",
   ["live", "manual"],
-  "When to type-check the project. Problems are underlined in the editor; hover one for its message, and F8 / " +
-    "Shift+F8 jump between them. live: shortly after you stop typing, and with the type-check shortcut. manual: " +
-    "only with the type-check shortcut.",
+  "When to type-check the project. Problems are underlined in the editor and counted on the toolbar; hover one for " +
+    "its message, and click the count (or press F8 / Shift+F8) to jump between them. live: shortly after you stop " +
+    "typing, and on demand. manual: only on demand, with the toolbar's Check button, the editor's right-click menu or " +
+    "the type-check shortcut.",
   { label: "Type-check", default: "live" },
 )
 
@@ -85,6 +86,14 @@ const checkDelay = num(
   "In live mode, how long to wait after the last keystroke before type-checking, in milliseconds. Each check " +
     "compiles the whole project, so a longer wait saves work on large projects.",
   { label: "Type-check delay", default: 500, min: 0, max: 10000 },
+)
+
+const toolbar = bool(
+  "toolbar",
+  "Show gas-ide's toolbar in the editor's bottom-right corner: the last type-check's problems (click for the next " +
+    "one), Check and Format buttons, and a menu with the main settings and every keyboard shortcut. Hidden, the same " +
+    "is in the popup of gas-ide's button in Chrome's toolbar.",
+  { label: "Toolbar in the editor", default: true },
 )
 
 const debug = bool(
@@ -99,7 +108,7 @@ export const extension: Section = {
   title: "gas-ide",
   doc: "How gas-ide behaves in the Apps Script editor.",
   groups: [
-    { title: "Editor", fields: [check, checkDelay, formatOnSave] },
+    { title: "Editor", fields: [check, checkDelay, formatOnSave, toolbar] },
     { title: "Debugging", fields: [debug] },
   ],
 }
@@ -108,6 +117,7 @@ export const extensionConfig = (values: Values) => ({
   formatOnSave: effective(formatOnSave, values) === true,
   check: effective(check, values) === "manual" ? ("manual" as const) : ("live" as const),
   checkDelay: Number(effective(checkDelay, values)),
+  toolbar: effective(toolbar, values) === true,
   debug: effective(debug, values) === true,
 })
 export type ExtensionConfig = ReturnType<typeof extensionConfig>
@@ -120,3 +130,25 @@ export const loadSettings = async (): Promise<Settings> => {
 }
 
 export const saveSection = (id: SectionId, values: Values) => chrome.storage.sync.set({ [id]: values })
+
+/** `values` with `f` set to `value`, or without it when that's what applies anyway: only overrides are stored. */
+export const withValue = (values: Values, f: Field, value: unknown) => {
+  const { [f.id]: _, ...rest } = values
+  return value === undefined || JSON.stringify(value) === JSON.stringify(f.preset ?? f.default) ? rest : { ...rest, [f.id]: value }
+}
+
+let writing: Promise<unknown> = Promise.resolve()
+/**
+ * Changes one gas-ide setting, as the options page would; everything that reads the settings picks it up. One write
+ * at a time, since each reads the section first: two quick toggles would otherwise lose one.
+ */
+export const setExtension = <K extends keyof ExtensionConfig>(id: K, value: ExtensionConfig[K]) => {
+  const write = async () => {
+    const f = fieldsOf(extension).find(f => f.id === id)!
+    const { extension: values = {} } = await chrome.storage.sync.get("extension")
+    await saveSection("extension", withValue(values as Values, f, value))
+  }
+  const written = writing.then(write, write)
+  writing = written
+  return written
+}

@@ -1,0 +1,87 @@
+/* What the extension's pages share: the options page and the popup. */
+:root {
+  color-scheme: light dark;
+  --bg: #fff;
+  --fg: #1f1f1f;
+  --muted: #5f6368;
+  --line: #dadce0;
+  --soft: #f1f3f4;
+  --accent: #1a73e8;
+  --ok: #188038;
+  --warn: #b06000;
+  --warn-bg: #fef7e0;
+  --error: #c5221f;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #202124;
+    --fg: #e8eaed;
+    --muted: #9aa0a6;
+    --line: #3c4043;
+    --soft: #2d2e31;
+    --accent: #8ab4f8;
+    --ok: #81c995;
+    --warn: #fdd663;
+    --warn-bg: #3a3320;
+    --error: #f28b82;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  /* Chrome gives extension pages `body { font-size: 75% }`. */
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--fg);
+}
+code,
+kbd,
+pre,
+textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+}
+textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+button {
+  cursor: pointer;
+  background: var(--soft);
+}
+button:hover {
+  border-color: var(--muted);
+}
+:disabled {
+  opacity: 0.5;
+}
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--soft);
+  white-space: nowrap;
+}
+.note {
+  color: var(--muted);
+}
+.error {
+  color: var(--error);
+}

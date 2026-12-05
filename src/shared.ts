@@ -14,6 +14,21 @@ export const APPLY_EVENT = "gas-ide:apply";
 export const CHECK_EVENT = "gas-ide:check";
 /** content -> injector: `FileMarkers[]`, the problems to show in each checked file. */
 export const MARKERS_EVENT = "gas-ide:markers";
+/** injector -> content: Monaco is in this frame and hooked, so the editor toolbar can go up. */
+export const READY_EVENT = "gas-ide:ready";
+/** injector -> content: `{ command: EditorCommand }`, a gas-ide action picked in the editor (right-click menu, F1, its keys). */
+export const COMMAND_EVENT = "gas-ide:command";
+/** injector -> content: a `Notice` for the user, such as a save that went ahead without its formatting. */
+export const NOTICE_EVENT = "gas-ide:notice";
+/** content -> injector: go to the next problem, as F8 does. */
+export const NEXT_PROBLEM_EVENT = "gas-ide:next-problem";
+
+/** `menu` opens the toolbar's menu of settings and shortcuts. */
+export type EditorCommand = "run" | "format" | "menu";
+/** What content asks the background for besides jobs: the shortcuts, or a page only extension pages can open. */
+export type Query = "commands" | "settings" | "shortcuts";
+/** What the popup asks the tab's content script for; only the frame with Monaco answers. */
+export type TabMessage = { type: "run" | "format" | "status" };
 
 /** `id` is the sidebar's data-res-id (file_1); `name` is the real file name (Code.gs) when the sidebar was found. */
 export type GasFile = {
@@ -65,6 +80,8 @@ export type Apply = {
   save?: number;
   uri?: string;
   text?: string;
+  /** The formatted text: a file that reads so already (another run formatted it meanwhile) needs nothing. */
+  output?: string;
   edits: Edit[];
 };
 

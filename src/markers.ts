@@ -5,8 +5,10 @@ import type { GasFile } from "./shared.ts"
 
 export const OWNER = "gas-ide"
 
-/** monaco.MarkerSeverity by tsrs category (warning, error, suggestion, message); the values are fixed in Monaco's API. */
-const SEVERITY = { 0: 4, 1: 8, 2: 1, 3: 2 } as const
+/** monaco.MarkerSeverity; the values are fixed in Monaco's API. */
+export const Severity = { hint: 1, info: 2, warning: 4, error: 8 } as const
+/** By tsrs category (warning, error, suggestion, message). */
+const SEVERITY = { 0: Severity.warning, 1: Severity.error, 2: Severity.hint, 3: Severity.info } as const
 /** monaco.MarkerTag */
 const UNNECESSARY = 1
 const DEPRECATED = 2

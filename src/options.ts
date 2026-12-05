@@ -1,20 +1,11 @@
 // Options page: every section's fields rendered from the schema. Each change is saved to chrome.storage.sync right
 // away, and only overrides are kept: a value set back to its default is removed.
+import { h } from "./dom.ts"
 import { oxfmt } from "./settings-oxfmt.ts"
 import { typescript } from "./settings-typescript.ts"
 import { effective, extension, fieldsOf, loadSettings, saveSection, type Field, type Section, type Settings } from "./settings.ts"
+import { isMac, shortcutRows } from "./shortcuts.ts"
 
-type Child = Node | string | false | undefined | null
-const h = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  props: Partial<HTMLElementTagNameMap[K]> = {},
-  ...children: Child[]
-): HTMLElementTagNameMap[K] => {
-  const el = document.createElement(tag)
-  Object.assign(el, props)
-  el.append(...children.filter(c => c || c === "").map(c => c as Node | string))
-  return el
-}
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 
 const sections = [extension, oxfmt, typescript]
@@ -115,12 +106,15 @@ const status = (text: string, error = false) => {
   if (!error) statusTimer = setTimeout(() => (el.textContent = ""), 1500)
 }
 
+/** Updated before the write, so the change event it causes finds nothing new. */
 const save = async (section: Section, next: Record<string, unknown>) => {
+  const was = settings[section.id]
+  settings[section.id] = next
   try {
     await saveSection(section.id, next)
-    settings[section.id] = next
     status("Saved")
   } catch (e) {
+    settings[section.id] = was
     status(`Not saved: ${(e as Error).message}`, true)
   }
 }
@@ -191,23 +185,34 @@ const updatePreview = (section: Section) => {
 }
 
 const shortcuts = () => {
+  const mac = isMac()
   const list = h("dl")
   const load = async () =>
     list.replaceChildren(
-      ...(await chrome.commands.getAll()).flatMap(c => [
-        h("dt", {}, c.name === "_execute_action" ? "Open gas-ide settings" : c.description || c.name || ""),
-        h("dd", {}, c.shortcut ? h("kbd", {}, c.shortcut) : h("span", { className: "note" }, "not set")),
+      ...shortcutRows(await chrome.commands.getAll(), mac).flatMap(r => [
+        h("dt", {}, r.action),
+        h("dd", {}, r.keys ? h("kbd", {}, r.keys) : h("span", { className: "note" }, "not set"), r.note && h("span", { className: "note" }, r.note)),
       ]),
     )
   load()
   addEventListener("focus", load) // after changing them on chrome://extensions/shortcuts
   return h(
-    "details",
-    { className: "shortcuts", open: true },
-    h("summary", {}, h("h3", {}, "Keyboard shortcuts")),
-    h("p", { className: "doc" }, "Chrome manages extension shortcuts; they work while a script.google.com tab is focused."),
+    "section",
+    { id: "shortcuts", className: "shortcuts" },
+    h(
+      "div",
+      { className: "title" },
+      h("h2", {}, "Keyboard shortcuts"),
+      h("button", { type: "button", onclick: () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" }) }, "Change shortcuts"),
+    ),
+    h(
+      "p",
+      { className: "doc" },
+      "None of them is needed: the toolbar in the editor's corner, the editor's right-click menu and the popup of " +
+        "gas-ide's button in Chrome's toolbar have the same. Chrome manages gas-ide's own shortcuts, which work while " +
+        "a script.google.com tab is focused; the others are the editor's.",
+    ),
     list,
-    h("button", { type: "button", onclick: () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" }) }, "Change shortcuts"),
   )
 }
 
@@ -236,7 +241,6 @@ const renderSection = (section: Section) => {
     h("div", { className: "title" }, h("h2", {}, section.title), h("button", { type: "button", onclick: resetAll }, "Reset all")),
     h("p", { className: "doc" }, section.doc),
     ...groups,
-    section.id === "extension" && shortcuts(),
     section.preview && h("details", { className: "preview" }, h("summary", {}, h("h3", {}, "Effective config")), pre),
   )
   updatePreview(section)
@@ -256,10 +260,21 @@ const filter = () => {
 
 const main = async () => {
   settings = await loadSettings()
-  $("#nav").append(...sections.map(s => h("a", { href: `#${s.id}` }, s.title)))
-  $("#sections").append(...sections.map(renderSection))
+  $("#nav").append(h("a", { href: "#shortcuts" }, "Shortcuts"), ...sections.map(s => h("a", { href: `#${s.id}` }, s.title)))
+  $("#sections").append(shortcuts(), ...sections.map(renderSection))
   $("#search").addEventListener("input", filter)
   $("#modified").addEventListener("change", filter)
+  // Changed elsewhere (the editor toolbar, the popup, another options tab): show it, so saving here keeps it.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "sync") return
+    for (const section of sections) {
+      const values = (changes[section.id]?.newValue ?? {}) as Record<string, unknown>
+      if (!changes[section.id] || same(values, settings[section.id])) continue
+      settings[section.id] = values
+      $(`#${section.id}`).replaceWith(renderSection(section))
+    }
+    filter()
+  })
 }
 
 main().catch(e => status(`Couldn't load the settings: ${(e as Error).message}`, true))

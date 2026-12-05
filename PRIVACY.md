@@ -10,15 +10,16 @@ gas-ide does not collect, store, transmit, sell or share any personal or user da
 
 ## How your code is handled
 
-- When it checks or formats your code (on a shortcut, on save, or as you type, depending on your settings), gas-ide reads the project files open in the Apps Script editor on script.google.com.
+- When it checks or formats your code (from its toolbar, popup or right-click menu commands, on a shortcut, on save, or as you type, depending on your settings), gas-ide reads the project files open in the Apps Script editor on script.google.com.
 - Type checking and formatting run entirely on your device, in WebAssembly modules bundled with the extension.
 - Your code is never uploaded to any server, and gas-ide makes no network requests of its own.
-- Results are shown only in your browser: as markers in the editor and, if you turn on logging, in the page's developer console.
+- Results are shown only in your browser: as markers and gas-ide's toolbar in the editor, in its popup and, if you turn on logging, in the page's developer console.
 
 ## Permissions
 
 - **Access to `https://script.google.com/*`**: needed to read the open project files and show results in the editor. It is used for nothing else.
 - **`offscreen`**: needed to run the bundled WebAssembly type checker and formatter in a background document.
+- **`storage`**: keeps your gas-ide settings (synced with your browser profile, if you sync it) and whether its toolbar has been introduced. Nothing else is stored.
 
 ## Third parties, analytics, and remote code
 

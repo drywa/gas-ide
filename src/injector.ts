@@ -3,21 +3,28 @@
 // formatting edits content sends back, and with format on save holds Ctrl+S back until they're in. Shows the
 // type-check's problems as Monaco markers and, in live mode, asks content for a check after edits. Puts the real file
 // names into Monaco's own widgets, which show the model names (file_1.js), lets them open other files, and turns
-// Monaco's mouse hover back on so the problems' messages show.
+// Monaco's mouse hover back on so the problems' messages show. Adds gas-ide's commands to the editor (right-click
+// menu, F1 and their keys), which content carries out.
 import { isChecked, OWNER, type FileMarkers, type Marker } from "./markers.ts"
 import type { ExtensionConfig } from "./settings.ts"
 import {
   APPLY_EVENT,
   CHECK_EVENT,
+  COMMAND_EVENT,
   MARKERS_EVENT,
+  NEXT_PROBLEM_EVENT,
+  NOTICE_EVENT,
+  READY_EVENT,
   REQUEST_EVENT,
   SAVE_EVENT,
   SETTINGS_EVENT,
   SNAPSHOT_EVENT,
   type Apply,
-  type Edit,
+  type EditorCommand,
 } from "./shared.ts"
+import { COMMAND_LABELS, EDITOR_KEYS } from "./shortcuts.ts"
 import { buildSnapshot, displayNames, formatExtensions, hideFolder, modelFolders, relabel, resIdOf, type SidebarEntry } from "./snapshot.ts"
+import type { Notice } from "./status.ts"
 
 type Position = { lineNumber: number; column: number }
 type Range = { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }
@@ -42,7 +49,12 @@ type Editor = {
   getDomNode(): HTMLElement | null
   updateOptions(options: object): void
   onDidChangeConfiguration(listener: () => void): unknown
+  addAction?(action: Action): { dispose(): void } | null
+  getAction?(id: string): { run(): Promise<void> } | null
+  onDidDispose?(listener: () => void): unknown
 }
+/** `keybindings` are Monaco's encoding: KeyMod flags | KeyCode. */
+type Action = { id: string; label: string; keybindings?: number[]; contextMenuGroupId?: string; contextMenuOrder?: number; run(): void }
 type MarkerData = Omit<Marker, "relatedInformation"> & { relatedInformation?: (Omit<NonNullable<Marker["relatedInformation"]>[number], "resource"> & { resource: Uri })[] }
 type EditorOpener = { openCodeEditor(source: Editor, resource: Uri, at?: Range | Position): boolean | Promise<boolean> }
 type Monaco = {
@@ -54,9 +66,14 @@ type Monaco = {
     onDidCreateEditor?(listener: (editor: Editor) => void): unknown
     registerEditorOpener?(opener: EditorOpener): unknown
   }
+  KeyMod?: { Alt: number; Shift: number }
+  /** KeyK in newer Monaco, KEY_K in older. */
+  KeyCode?: Record<string, number>
 }
 
 const SAVE_TIMEOUT_MS = 5000
+
+const notify = (notice: Notice) => document.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: JSON.stringify(notice) }))
 
 const isMonaco = (value: unknown): value is Monaco =>
   typeof (value as Monaco | undefined)?.editor?.getModels === "function"
@@ -105,10 +122,13 @@ document.addEventListener(REQUEST_EVENT, () => {
 })
 
 /** All edits at once and between undo stops, so the formatting is one undo step, like Monaco's own Format Document. */
-const applyEdits = (monaco: Monaco, uri: string, original: string | undefined, edits: Edit[]) => {
+const applyEdits = (monaco: Monaco, { uri, text, output, edits }: Apply) => {
   const model = monaco.editor.getModels().find(m => m.uri.toString() === uri)
-  if (!model || model.getValue() !== original)
-    return console.warn("[gas-ide] the file changed while it was being formatted, so the formatting wasn't applied")
+  if (model && model.getValue() === output) return
+  if (!model || model.getValue() !== text) {
+    console.warn("[gas-ide] the file changed while it was being formatted, so the formatting wasn't applied")
+    return notify({ text: "Not formatted: the file changed while it was being formatted. Format it again.", error: true })
+  }
   const operations = edits.map(({ offset, length, text }) => {
     const start = model.getPositionAt(offset)
     const end = model.getPositionAt(offset + length)
@@ -124,7 +144,7 @@ const applyEdits = (monaco: Monaco, uri: string, original: string | undefined, e
 
 // The settings come from content, since the keydown below has to decide synchronously. Until they arrive, nothing
 // happens on its own.
-let config: ExtensionConfig = { formatOnSave: false, check: "manual", checkDelay: 500, debug: false }
+let config: ExtensionConfig = { formatOnSave: false, check: "manual", checkDelay: 500, toolbar: false, debug: false }
 document.addEventListener(SETTINGS_EVENT, e => {
   const was = config.check
   config = JSON.parse((e as CustomEvent<string>).detail)
@@ -289,15 +309,49 @@ const enableHover = (editor: Editor) => {
   editor.onDidChangeConfiguration(() => editor.updateOptions(HOVER))
 }
 
-const hoverInEditors = (monaco: Monaco) => {
-  monaco.editor.getEditors?.().forEach(enableHover)
+const command = (command: EditorCommand) => () =>
+  document.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: JSON.stringify({ command }) }))
+
+/** Alt+Shift+`key` in Monaco's encoding, or none when this Monaco doesn't expose its key codes. */
+const altShift = (monaco: Monaco, key: string) => {
+  const code = monaco.KeyCode?.[`Key${key}`] ?? monaco.KeyCode?.[`KEY_${key}`]
+  return monaco.KeyMod && code !== undefined ? [monaco.KeyMod.Alt | monaco.KeyMod.Shift | code] : []
+}
+
+/**
+ * gas-ide's commands in the editor's right-click menu (where Monaco shows their keys) and F1, with their keys working
+ * in the editor even if Chrome has none set for them. Chrome takes its own shortcuts before the page sees them, so a
+ * key that's both runs once. Monaco keeps an editor's actions registered after it's gone, so they go with it.
+ */
+const addActions = (monaco: Monaco, editor: Editor) => {
+  const actions: Action[] = [
+    { id: "gas-ide.run", label: `gas-ide: ${COMMAND_LABELS.run}`, keybindings: altShift(monaco, EDITOR_KEYS.run), contextMenuGroupId: "gas-ide", contextMenuOrder: 1, run: command("run") },
+    { id: "gas-ide.format", label: `gas-ide: ${COMMAND_LABELS.format}`, keybindings: altShift(monaco, EDITOR_KEYS.format), contextMenuGroupId: "gas-ide", contextMenuOrder: 2, run: command("format") },
+    { id: "gas-ide.menu", label: "gas-ide: Settings and keyboard shortcuts", run: command("menu") },
+  ]
+  // Peeks' embedded editors have no addAction; their actions are their parent's.
+  const added = editor.addAction ? actions.map(a => editor.addAction!(a)) : []
+  editor.onDidDispose?.(() => added.forEach(d => d?.dispose()))
+}
+
+const inEditors = (monaco: Monaco) => {
+  const editors = monaco.editor.getEditors?.() ?? []
+  if (editors[0] && !editors[0].addAction) console.warn("[gas-ide] this Monaco can't add commands, so gas-ide's aren't in the right-click menu")
+  editors.forEach(editor => {
+    enableHover(editor)
+    addActions(monaco, editor)
+  })
   monaco.editor.onDidCreateEditor
-    ? monaco.editor.onDidCreateEditor(enableHover)
-    : console.warn("[gas-ide] this Monaco doesn't announce new editors, so hovering may only work in the first one")
+    ? monaco.editor.onDidCreateEditor(editor => {
+        enableHover(editor)
+        // A new editor is announced from its constructor, before the standalone editor has what addAction needs.
+        queueMicrotask(() => addActions(monaco, editor))
+      })
+    : console.warn("[gas-ide] this Monaco doesn't announce new editors, so hovering and gas-ide's commands may only work in the first one")
 }
 
 let hooked: Monaco | undefined
-/** Watches the checked models for edits, relabels Monaco's widgets, opens other files and turns hovering on, once Monaco is there. */
+/** Watches the checked models for edits, relabels Monaco's widgets, opens other files and sets up the editors, once Monaco is there. */
 const hook = () => {
   if (hooked) return hooked
   const monaco = findMonaco()
@@ -305,7 +359,7 @@ const hook = () => {
   hooked = monaco
   renameInWidgets(monaco)
   openOtherFiles(monaco)
-  hoverInEditors(monaco)
+  inEditors(monaco)
   const watch = (model: Model) => isChecked({ language: model.getLanguageId() }) && model.onDidChangeContent(schedule)
   monaco.editor.getModels().forEach(watch)
   monaco.editor.onDidCreateModel(model => {
@@ -314,15 +368,26 @@ const hook = () => {
     schedule()
   })
   schedule() // the project as it was opened
+  document.dispatchEvent(new CustomEvent(READY_EVENT))
   return monaco
 }
 
-// Monaco loads after document_start, and nothing tells when; give up after a minute in frames that have none.
+// Monaco loads after document_start, and nothing tells when; the page may also open a project long after (from its
+// home page), so after a minute keep looking, less often.
 let tries = 0
-const poll = setInterval(() => {
+const poll = () => {
   hook()
-  if (hooked || ++tries >= 60) clearInterval(poll)
-}, 1000)
+  if (!hooked) setTimeout(poll, ++tries < 60 ? 1000 : 5000)
+}
+setTimeout(poll, 1000)
+
+// The toolbar's problem count: F8 in the editor on screen, across files like F8 itself.
+document.addEventListener(NEXT_PROBLEM_EVENT, () => {
+  const editor = findMonaco()?.editor.getEditors?.().find(e => e.getModel() && isVisible(e))
+  if (!editor) return
+  editor.focus()
+  void (editor.getAction?.("editor.action.marker.nextInFiles") ?? editor.getAction?.("editor.action.marker.next"))?.run()
+})
 
 document.addEventListener(MARKERS_EVENT, e => {
   const files: FileMarkers[] = JSON.parse((e as CustomEvent<string>).detail)
@@ -379,6 +444,7 @@ addEventListener(
     const id = ++saves
     const timer = setTimeout(() => {
       console.warn(`[gas-ide] formatting took over ${SAVE_TIMEOUT_MS / 1000} s, saving without it`)
+      notify({ text: `Formatting took over ${SAVE_TIMEOUT_MS / 1000} s, so the file was saved without it`, error: true })
       release(id)
     }, SAVE_TIMEOUT_MS)
     held = { id, event: e, target: e.composedPath()[0] ?? document, timer }
@@ -388,10 +454,18 @@ addEventListener(
 )
 
 document.addEventListener(APPLY_EVENT, e => {
-  const { save, uri, text, edits }: Apply = JSON.parse((e as CustomEvent<string>).detail)
-  // A save that timed out has gone ahead already; formatting the file now would leave it unsaved.
-  if (save && held?.id !== save) return
-  const monaco = findMonaco()
-  if (monaco && uri && edits.length) applyEdits(monaco, uri, text, edits)
-  if (save) release(save)
+  const apply: Apply = JSON.parse((e as CustomEvent<string>).detail)
+  const { save, uri, edits } = apply
+  // A save that timed out has gone ahead already; formatting the file now would leave it unsaved. Content told the
+  // outcome just before, so this replaces it.
+  if (save && held?.id !== save) {
+    if (edits.length) notify({ text: "Formatting finished after the save went ahead, so it wasn't applied. Save again.", error: true })
+    return
+  }
+  try {
+    const monaco = findMonaco()
+    if (monaco && uri && edits.length) applyEdits(monaco, apply)
+  } finally {
+    if (save) release(save)
+  }
 })

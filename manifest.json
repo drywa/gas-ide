@@ -14,7 +14,8 @@
   "background": { "service_worker": "background.js" },
   "action": {
     "default_icon": "icon.png",
-    "default_title": "Open gas-ide settings"
+    "default_title": "gas-ide",
+    "default_popup": "popup.html"
   },
   "options_ui": { "page": "options.html", "open_in_tab": true },
   "commands": {
@@ -26,7 +27,7 @@
       "suggested_key": { "default": "Alt+Shift+F" },
       "description": "Format the active file"
     },
-    "_execute_action": { "description": "Open gas-ide settings" }
+    "_execute_action": { "description": "Open the gas-ide popup" }
   },
   "content_scripts": [
     {
