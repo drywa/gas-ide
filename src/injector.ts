@@ -2,7 +2,8 @@
 // content script synchronously, with JSON in the event detail (objects don't cross worlds reliably). Applies the
 // formatting edits content sends back, and with format on save holds Ctrl+S back until they're in. Shows the
 // type-check's problems as Monaco markers and, in live mode, asks content for a check after edits. Puts the real file
-// names into Monaco's own widgets, which show the model names (file_1.js), and lets them open other files.
+// names into Monaco's own widgets, which show the model names (file_1.js), lets them open other files, and turns
+// Monaco's mouse hover back on so the problems' messages show.
 import { isChecked, OWNER, type FileMarkers, type Marker } from "./markers.ts"
 import type { ExtensionConfig } from "./settings.ts"
 import {
@@ -39,6 +40,8 @@ type Editor = {
   revealRangeInCenter(range: Range, scrollType?: number): void
   focus(): void
   getDomNode(): HTMLElement | null
+  updateOptions(options: object): void
+  onDidChangeConfiguration(listener: () => void): unknown
 }
 type MarkerData = Omit<Marker, "relatedInformation"> & { relatedInformation?: (Omit<NonNullable<Marker["relatedInformation"]>[number], "resource"> & { resource: Uri })[] }
 type EditorOpener = { openCodeEditor(source: Editor, resource: Uri, at?: Range | Position): boolean | Promise<boolean> }
@@ -48,6 +51,7 @@ type Monaco = {
     getEditors?(): Editor[]
     setModelMarkers?(model: Model, owner: string, markers: MarkerData[]): void
     onDidCreateModel?(listener: (model: Model) => void): unknown
+    onDidCreateEditor?(listener: (editor: Editor) => void): unknown
     registerEditorOpener?(opener: EditorOpener): unknown
   }
 }
@@ -276,8 +280,24 @@ const openOtherFiles = (monaco: Monaco) =>
       })
     : console.warn("[gas-ide] this Monaco can't open other files, so Go to Definition stays within the file")
 
+// The page turns Monaco's mouse hover off, so the markers' messages only show through Show Hover or F8. "on" is what
+// newer Monaco takes (on/off/onKeyboardModifier) and is truthy for older ones, which take a boolean. Monaco ignores an
+// update that changes nothing, so turning it back on after each change of the editor's options can't loop.
+const HOVER = { hover: { enabled: "on" } }
+const enableHover = (editor: Editor) => {
+  editor.updateOptions(HOVER)
+  editor.onDidChangeConfiguration(() => editor.updateOptions(HOVER))
+}
+
+const hoverInEditors = (monaco: Monaco) => {
+  monaco.editor.getEditors?.().forEach(enableHover)
+  monaco.editor.onDidCreateEditor
+    ? monaco.editor.onDidCreateEditor(enableHover)
+    : console.warn("[gas-ide] this Monaco doesn't announce new editors, so hovering may only work in the first one")
+}
+
 let hooked: Monaco | undefined
-/** Watches the checked models for edits, relabels Monaco's widgets and opens other files, once Monaco is there. */
+/** Watches the checked models for edits, relabels Monaco's widgets, opens other files and turns hovering on, once Monaco is there. */
 const hook = () => {
   if (hooked) return hooked
   const monaco = findMonaco()
@@ -285,6 +305,7 @@ const hook = () => {
   hooked = monaco
   renameInWidgets(monaco)
   openOtherFiles(monaco)
+  hoverInEditors(monaco)
   const watch = (model: Model) => isChecked({ language: model.getLanguageId() }) && model.onDidChangeContent(schedule)
   monaco.editor.getModels().forEach(watch)
   monaco.editor.onDidCreateModel(model => {
